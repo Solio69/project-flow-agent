@@ -11,7 +11,7 @@ import {
 } from "../../../../shared/lib/dom";
 import { PLUS_ICON, ActionButton, Icon } from "../../../../shared/ui";
 import { LABEL_SEPARATOR } from "../../../../shared/lib";
-import type { RequestCreateTask } from "../dialogs/CreateTaskDialog";
+import type { RequestCreateTask, RequestDuplicateTask } from "../dialogs/CreateTaskDialog";
 import { NoteLink, type OpenNote } from "../NoteLink";
 import { ProjectIcon } from "../ProjectIcon";
 import type { RequestRenameTask } from "../dialogs/RenameTaskDialog";
@@ -97,7 +97,7 @@ export function TaskPanel({
   onRequestRenameTask?: RequestRenameTask;
   onRequestTransferTask?: RequestTransferTask;
   onRequestArchiveTask?: RequestArchiveTask;
-  onRequestDuplicateTask?: TaskFromButton;
+  onRequestDuplicateTask?: RequestDuplicateTask;
   onCopyTaskPath?: CopyTaskPath;
   projectGroups: LinkedTaskGroup[];
 }) {
@@ -206,6 +206,10 @@ export function TaskPanel({
       onRequestArchiveTask && taskProjects
         ? (selected, control) => onRequestArchiveTask({ task: selected, owner: taskProjects.owner }, control)
         : undefined;
+    const duplicateFromButton: TaskFromButton | undefined =
+      onRequestDuplicateTask && taskProjects
+        ? (selected, control) => onRequestDuplicateTask({ task: selected, project: taskProjects.owner }, control)
+        : undefined;
     return (
       <Task
         key={key}
@@ -218,7 +222,7 @@ export function TaskPanel({
         onRenameTask={renameFromButton}
         onTransferTask={transferFromButton}
         onArchiveTask={archiveFromButton}
-        onDuplicateTask={taskProjects ? onRequestDuplicateTask : undefined}
+        onDuplicateTask={duplicateFromButton}
         onCopyTaskPath={onCopyTaskPath}
         onReorderByKey={reorderByKey}
         onTaskMarked={rememberCompletionFocus}

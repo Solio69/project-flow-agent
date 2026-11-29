@@ -1,1 +1,1 @@
-export { CreateTaskDialog, type CreateTaskProject, type RequestCreateTask } from "./CreateTaskDialog";
+export { CreateTaskDialog, type CreateTaskProject, type RequestCreateTask, type RequestDuplicateTask } from "./CreateTaskDialog";

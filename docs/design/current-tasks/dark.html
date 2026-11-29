@@ -612,7 +612,19 @@
   #pfa-current-demo .pfa-task-name input { width: 100%; min-width: 0; min-height: 36px; padding: 6px 9px; border: 1px solid var(--pfa-input-border); border-radius: 8px; background: var(--pfa-input-surface); color: var(--pfa-text); font-size: 16px; }
   #pfa-current-demo[data-theme="dark"] .pfa-fields input::placeholder { color: var(--pfa-muted); opacity: 1; }
   #pfa-current-demo .pfa-task-name { margin-top: 4px; }
-  #pfa-current-demo .pfa-task-name span { color: var(--pfa-caption); font-size: 12px; }
+  #pfa-current-demo .pfa-task-name-meta {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 2px 8px;
+    margin-top: 4px;
+    color: var(--pfa-caption);
+    font-size: 12px;
+  }
+  #pfa-current-demo #pfa-task-name-count { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  #pfa-current-demo .pfa-task-name-error { color: var(--pfa-error); font-size: 12px; }
+  #pfa-current-demo .pfa-task-name-error:not(:empty) { margin-top: 4px; }
   #pfa-current-demo .pfa-task-name input:focus {
     --pfa-highlight: var(--pfa-violet);
     outline: none;
@@ -621,6 +633,11 @@
     border-color: color-mix(in srgb, var(--pfa-highlight) 38%, var(--pfa-surface));
     box-shadow: 0 2px 12px color-mix(in srgb, var(--pfa-highlight) 24%, transparent);
   }
+  #pfa-current-demo .pfa-task-name input[aria-invalid="true"] {
+    --pfa-highlight: var(--pfa-error);
+    border-color: var(--pfa-error);
+  }
+  #pfa-current-demo #pfa-task-name-count[data-over-limit] { color: var(--pfa-error); }
   @media (forced-colors: active) {
     #pfa-current-demo .pfa-task-name input:focus { outline: 2px solid Highlight; }
   }
@@ -736,6 +753,9 @@
   const SCROLL_BEHAVIOR = { instant: "instant", smooth: "smooth" };
   const PASSIVE_SCROLL = { passive: true };
   const FOCUS_WITHOUT_SCROLL = { preventScroll: true };
+  const TASK_NAME_LIMIT = 200;
+  const TASK_NAME_EXTENSION = /\.md$/i;
+  const TASK_NAME_LIMIT_ERROR = `Сократите название до ${TASK_NAME_LIMIT} символов без .md`;
   const ACCESSIBLE_LABEL = "aria-label";
   const TOOLTIP = "data-tooltip";
   const { toggleCompleted, foldProjects: foldProjectsAction, backToTop } = VIEW_ACTION;
@@ -1013,7 +1033,7 @@
     } else {
       const canTransfer = state.projectOrder.some(project => project !== state.tasks[id].project);
       popup.innerHTML = `<button class="cursor-interaction" type="button" data-action="rename">${icon("pencil", "✎")}Переименовать</button>
-        <button class="cursor-interaction" type="button" data-action="duplicate">${icon("copy-plus", "⊞")}Дублировать задачу</button>
+        <button class="cursor-interaction" type="button" data-action="duplicate" aria-haspopup="dialog">${icon("copy-plus", "⊞")}Дублировать задачу</button>
         <button class="cursor-interaction" type="button" data-action="move-project" aria-haspopup="dialog" ${canTransfer ? "" : "disabled"}>${icon("folder-input", "↪")}Перенести в другой проект</button>
         <button class="cursor-interaction" type="button" data-action="queue">${icon("inbox", "▤")}<span>Убрать из текущих задач<small>Задача вернётся в очередь проекта</small></span></button>
         <button class="cursor-interaction" type="button" data-action="archive">${icon("trash-2", "×")}<span>Удалить задачу<small>Файл переместится в архив</small></span></button>`;
@@ -1053,39 +1073,71 @@
     }
   }
 
-  function namedTask(project, id, source) {
+  function taskNameLength(value) {
+    return value.trim().replace(TASK_NAME_EXTENSION, "").length;
+  }
+
+  function showTaskNameError(input, message) {
+    const feedback = fields.querySelector("#pfa-task-name-error");
+    input.setAttribute("aria-invalid", String(Boolean(message)));
+    if (feedback.textContent !== message) feedback.textContent = message;
+  }
+
+  function refreshTaskName(input) {
+    const count = fields.querySelector("#pfa-task-name-count");
+    const length = taskNameLength(input.value);
+    const isOverLimit = length > TASK_NAME_LIMIT;
+    count.textContent = `${length} / ${TASK_NAME_LIMIT}`;
+    count.toggleAttribute("data-over-limit", isOverLimit);
+    showTaskNameError(input, isOverLimit ? TASK_NAME_LIMIT_ERROR : "");
+    confirmButton.disabled = isOverLimit;
+  }
+
+  function namedTask({ project, id, source, copyFromGroup }) {
     const task = state.tasks[id];
+    const isCopy = copyFromGroup !== undefined;
+    const isRename = Boolean(task) && !isCopy;
     openDialog({
-      title: task ? "Переименовать задачу" : "Новая задача",
-      symbol: task ? icon("pencil", "✎") : icon("plus", "+"),
+      title: isCopy ? "Дублировать задачу" : isRename ? "Переименовать задачу" : "Новая задача",
+      symbol: isCopy ? icon("copy-plus", "⊞") : isRename ? icon("pencil", "✎") : icon("plus", "+"),
       content: `${projectContext(projectFor(project))}
-        <label class="pfa-task-name">
-          <input name="taskName" type="text" value="${html(task?.title || "")}" placeholder="Например, сверить список">
-          <span>Название задачи</span>
-        </label>`,
+        <div class="pfa-task-name">
+          <input id="pfa-task-name" name="taskName" type="text" value="${html(task?.title || "")}" placeholder="Например, сверить список"
+            aria-describedby="pfa-task-name-count pfa-task-name-error">
+          <div class="pfa-task-name-meta">
+            <label for="pfa-task-name">Название задачи</label>
+            <span id="pfa-task-name-count"></span>
+          </div>
+          <p id="pfa-task-name-error" class="pfa-task-name-error" role="alert"></p>
+        </div>`,
       dismissOnBackdrop: true,
       source,
       onSubmit(values) {
-        const name = values.get("taskName");
-        if (!name.trim()) return "Введите название задачи";
-        if (name !== name.trim() || name.endsWith(".") || /[<>:"/\\|?*#\[\]^]/.test(name) || /\.md$/i.test(name)
-          || /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\.|$)/i.test(name) || name.length > 200) {
-          return "Введите название без недопустимых символов, пробелов по краям и расширения .md";
+        const name = values.get("taskName").trim();
+        if (!name) return "Введите название задачи";
+        if (taskNameLength(name) > TASK_NAME_LIMIT) return TASK_NAME_LIMIT_ERROR;
+        if (name.endsWith(".") || /[<>:"/\\|?*#\[\]^]/.test(name) || TASK_NAME_EXTENSION.test(name)
+          || /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\.|$)/i.test(name)) {
+          return "Введите название без недопустимых символов и расширения .md";
         }
         const duplicate = Object.entries(state.tasks).some(([key, item]) =>
-          Number(key) !== id && !state.archive.includes(Number(key)) && !state.history.includes(Number(key))
+          (!isRename || Number(key) !== id) && !state.archive.includes(Number(key)) && !state.history.includes(Number(key))
           && item.project === project && item.title.toLowerCase() === name.toLowerCase());
         if (duplicate) return "В этом проекте уже есть задача с таким названием";
-        if (task) task.title = name;
+        if (isCopy) return duplicateTask(copyFromGroup, id, name);
+        if (isRename) task.title = name;
         else {
           const newId = state.nextId++;
           state.tasks[newId] = { project, title: name, done: false };
           state.lists[project].push(newId);
           state.collapsedProjects = state.collapsedProjects.filter(projectId => projectId !== project);
         }
-        update(task ? "Задача переименована" : "Задача добавлена в список проекта");
+        update(isRename ? "Задача переименована" : "Задача добавлена в список проекта");
       }
     });
+    const input = fields.querySelector("[name=taskName]");
+    refreshTaskName(input);
+    input.addEventListener("input", () => refreshTaskName(input));
   }
 
   function todayKey() {
@@ -1193,26 +1245,17 @@
     state.lists[group] = state.lists[group].filter(item => item !== id);
   }
 
-  function duplicateTask(group, id) {
+  function duplicateTask(group, id, title) {
     const task = state.tasks[id];
     const items = state.lists[group];
     const position = items.indexOf(id);
-    if (position < 0) return;
-
-    const names = new Set(Object.values(state.tasks)
-      .filter(item => item.project === task.project)
-      .map(item => item.title.toLowerCase()));
-    const base = task.title.replace(/ \(копия(?: \d+)?\)$/u, "");
-    let title = `${base} (копия)`;
-    for (let number = 2; names.has(title.toLowerCase()); number++) {
-      title = `${base} (копия ${number})`;
-    }
+    if (position < 0) return "Исходная задача больше не в списке";
 
     const copy = state.nextId++;
     state.tasks[copy] = { ...task, title, done: false };
     items.splice(position + 1, 0, copy);
     update("Копия задачи создана");
-    lists.querySelector(`[data-action="menu"][data-id="${copy}"]`)?.focus(FOCUS_WITHOUT_SCROLL);
+    modal.source = lists.querySelector(`[data-action="menu"][data-id="${copy}"]`) ?? modal.source;
   }
 
   function transferTask(group, id, source) {
@@ -1348,14 +1391,21 @@
         update();
         break;
       case backToTop: scrollToTop(control); break;
-      case "create": namedTask(id, undefined, control); break;
+      case "create": namedTask({ project: id, source: control }); break;
       case "archive-project": archiveProject(id, control); break;
       case "move": move(group, taskId); break;
       case "history": sendToHistory(control); break;
       case "close": dialog.close(); break;
-      case "rename": namedTask(state.tasks[selectedId].project, selectedId, currentMenu.trigger); break;
+      case "rename":
+      case "duplicate":
+        namedTask({
+          project: state.tasks[selectedId].project,
+          id: selectedId,
+          source: currentMenu.trigger,
+          copyFromGroup: action === "duplicate" ? currentMenu.group : undefined
+        });
+        break;
       case "copy-path": flash("Путь к заметке скопирован"); break;
-      case "duplicate": duplicateTask(currentMenu.group, selectedId); break;
       case "move-project": transferTask(currentMenu.group, selectedId, currentMenu.trigger); break;
       case "queue":
         removeFrom(currentMenu.group, selectedId);
@@ -1437,9 +1487,11 @@
   });
   form.addEventListener("submit", event => {
     event.preventDefault();
-    if (!modal?.onSubmit) return;
+    if (!modal?.onSubmit || confirmButton.disabled) return;
     const message = modal.onSubmit(new FormData(form));
-    if (message) {
+    const nameInput = fields.querySelector("[name=taskName]");
+    if (message && nameInput) showTaskNameError(nameInput, message);
+    else if (message) {
       error.textContent = message;
       error.hidden = false;
     } else dialog.close();
@@ -1448,7 +1500,7 @@
     const source = modal?.source;
     const focusGroup = modal?.focusGroup;
     modal = null;
-    if (source?.isConnected) source.focus();
+    if (source?.isConnected) source.focus(FOCUS_WITHOUT_SCROLL);
     else if (source) {
       const { action, id, group } = source.dataset;
       const replacement = [...root.querySelectorAll(`button[data-action="${action}"]`)].find(

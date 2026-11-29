@@ -1,10 +1,9 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ALERT_ROLE, OMIT_FROM_TAB_ORDER } from "../../../../shared/lib/dom";
-import { CreateTaskDialog, type CreateTaskProject, type RequestCreateTask } from "../dialogs/CreateTaskDialog";
+import { CreateTaskDialog, type CreateTaskProject, type RequestCreateTask, type RequestDuplicateTask } from "../dialogs/CreateTaskDialog";
 import { TasksList } from "../TasksList";
 import { BackToTop } from "../BackToTop";
 import { NoteLink, type OpenNote } from "../NoteLink";
-import type { TaskFromButton } from "../Task";
 import { RenameTaskDialog, type RenameSelection, type RequestRenameTask } from "../dialogs/RenameTaskDialog";
 import { TaskArchiveDialog, type RequestArchiveTask } from "../dialogs/TaskArchiveDialog";
 import { TaskTransferDialog, type RequestTransferTask } from "../dialogs/TaskTransferDialog";
@@ -12,7 +11,7 @@ import type { ViewPreferences } from "../../model/view-preferences";
 import type { ArchiveReceipt, ArchiveSelection, ArchiveTask } from "../../model/task-archive";
 import type { SetCompleted } from "../../model/task-completion";
 import type { CreateTask } from "../../model/task-create";
-import type { DuplicateTask } from "../../model/task-duplicate";
+import { isDuplicateTitleTaken, type DuplicateSelection, type DuplicateTask } from "../../model/task-duplicate";
 import type { CopyTaskPath } from "../../model/task-note-path";
 import { canRestoreTaskFocus, focusTaskControl, focusTaskElement } from "../task-focus";
 import { PANEL_TITLE_SELECTOR, TASK_MENU_TRIGGER_SELECTOR, TASK_PANEL_SELECTOR, TASK_ROW_PATH_SELECTOR } from "../task-focus.constants";
@@ -25,9 +24,11 @@ import { LOADING_STATUS } from "../../model/view-state.constants";
 import { isKindLoading, isKindReady, type CurrentTasksState } from "../../model/view-state";
 
 type CreateFocus = { control: HTMLButtonElement; taskPath?: string };
-type TaskActionFocus = { control: HTMLButtonElement; panel: Element | null; isArchived?: boolean };
+type TaskControlFocus = { control: HTMLButtonElement; panel: Element | null };
+type DuplicateDialogState = DuplicateSelection & TaskControlFocus;
+type TaskActionFocus = TaskControlFocus & { isArchived?: boolean };
 
-function getTaskActionFocus(control: HTMLButtonElement): TaskActionFocus {
+function getTaskActionFocus(control: HTMLButtonElement): TaskControlFocus {
   return { control, panel: control.closest(TASK_PANEL_SELECTOR) };
 }
 
@@ -69,8 +70,9 @@ export function CurrentTasks({
 }) {
   const { showCompleted: isCompletedVisible, collapsedProjects } = useSyncExternalStore(subscribe, get, get);
   const [createProject, setCreateProject] = useState<CreateTaskProject>();
+  const [duplicateSelection, setDuplicateSelection] = useState<DuplicateDialogState>();
   const createFocus = useRef<CreateFocus | null>(null);
-  const [duplicateFocus, setDuplicateFocus] = useState<CreateFocus>();
+  const [duplicateFocus, setDuplicateFocus] = useState<CreateFocus & TaskControlFocus>();
   const [renameSelection, setRenameSelection] = useState<RenameSelection>();
   const [archiveSelection, setArchiveSelection] = useState<ArchiveSelection>();
   const taskActionFocus = useRef<TaskActionFocus | null>(null);
@@ -109,19 +111,19 @@ export function CurrentTasks({
       setArchiveSelection(selection);
     }
     : undefined;
-  const requestDuplicateTask: TaskFromButton | undefined = onDuplicateTask
-    ? async (task, control) => {
-      const taskPath = await onDuplicateTask(task);
-      if (taskPath) setDuplicateFocus({ control, taskPath });
-    }
+  const requestDuplicateTask: RequestDuplicateTask | undefined = onDuplicateTask
+    ? (selection, control) => setDuplicateSelection({ ...selection, ...getTaskActionFocus(control) })
     : undefined;
 
   useLayoutEffect(() => {
-    if (!duplicateFocus || !onDuplicateTask) return;
-    const { control, taskPath } = duplicateFocus;
+    if (duplicateSelection || !duplicateFocus) return;
+    const { control, panel, taskPath } = duplicateFocus;
     setDuplicateFocus(undefined);
-    if (taskPath && canRestoreTaskFocus(control)) focusCreatedTask(control, taskPath, TASK_MENU_TRIGGER_SELECTOR);
-  }, [duplicateFocus, onDuplicateTask]);
+    if (!canRestoreTaskFocus(control)) return;
+    if (taskPath && focusCreatedTask(control, taskPath, TASK_MENU_TRIGGER_SELECTOR)) return;
+    if (focusTaskControl(control)) return;
+    if (!focusPanelTitle(panel)) focusTaskElement(pageHeading.current);
+  }, [duplicateSelection, duplicateFocus]);
 
   useLayoutEffect(() => {
     const { current: pending } = createFocus;
@@ -166,6 +168,30 @@ export function CurrentTasks({
     const { current: pending } = createFocus;
     if (pending) pending.taskPath = taskPath;
     setCreateProject(undefined);
+  }
+
+  function renderDuplicateDialog() {
+    if (!duplicateSelection) return;
+    const { task, project, ...focus } = duplicateSelection;
+    const { path: projectPath } = project;
+    const createCopy: CreateTask | undefined = onDuplicateTask
+      ? ({ title }) => onDuplicateTask({ task, title })
+      : undefined;
+    const isTitleTaken = (title: string) => isReady && isDuplicateTitleTaken(state.document.groups, projectPath, title);
+
+    function handleDuplicateClose(taskPath?: string) {
+      setDuplicateFocus({ ...focus, taskPath });
+      setDuplicateSelection(undefined);
+    }
+
+    return (
+      <CreateTaskDialog
+        project={project}
+        createTask={createCopy}
+        duplicate={{ initialTitle: task.title, isTitleTaken }}
+        onClose={handleDuplicateClose}
+      />
+    );
   }
 
   function closeTransferDialog(result?: TransferReceipt) {
@@ -224,6 +250,7 @@ export function CurrentTasks({
       {createProject && (
         <CreateTaskDialog project={createProject} createTask={onCreateTask} onClose={closeCreateDialog} />
       )}
+      {renderDuplicateDialog()}
       {renameSelection && (
         <RenameTaskDialog selection={renameSelection} renameTask={onRenameTask} onClose={() => setRenameSelection(undefined)} />
       )}

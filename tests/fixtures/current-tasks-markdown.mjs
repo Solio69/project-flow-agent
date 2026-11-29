@@ -1,4 +1,4 @@
-import { createTaskCase, renameTaskCase } from "./scaffold-data.mjs";
+import { createTaskCase, moveFeedback, renameTaskCase, taskFileMove } from "./scaffold-data.mjs";
 
 export const legacyPeriodHeading = "**Период планирования**: 23.11.2026 - 29.11.2026";
 
@@ -173,17 +173,18 @@ export const transferTaskCases = [
 ];
 export const transferWithShortLink = moveDocument([shortDraftRow], []);
 export const transferWithAmbiguousToday = moveDocument([draftRow, ambiguousTaskRow], []);
-const duplicatePath = (number = "") => `Мастерская/project inbox/${draftAlias} (копия${number}).md`;
 const sourceDuplicateRow = `- [ ] [[${oldLink}|${draftAlias}]]`;
-const duplicateRow = (number) => `- [ ] [[${duplicatePath(number)}]]`;
+const duplicateTitle = "Сверить файл по черновику";
+const duplicatePath = `Мастерская/project inbox/${duplicateTitle}.md`;
+const duplicateRow = `- [ ] [[${duplicatePath}]]`;
 export const duplicateCases = {
+  title: duplicateTitle,
+  notePath: duplicatePath,
+  occupiedMessage: /уже есть/u,
   today: moveDocument([sourceDuplicateRow], [moveRow]),
-  todaySaved: moveDocument([sourceDuplicateRow, duplicateRow()], [moveRow]),
+  todaySaved: moveDocument([sourceDuplicateRow, duplicateRow], [moveRow]),
   project: moveDocument([], [sourceDuplicateRow.replace("[ ]", "[x]")]),
-  projectSaved: moveDocument([], [sourceDuplicateRow.replace("[ ]", "[x]"), duplicateRow()]),
-  occupied: duplicatePath(),
-  next: duplicatePath(" 2"),
-  savedAfterRetry: moveDocument([sourceDuplicateRow, duplicateRow(" 2")], [moveRow]),
+  projectSaved: moveDocument([], [sourceDuplicateRow.replace("[ ]", "[x]"), duplicateRow]),
 };
 export const archiveTaskCases = [
   { markdown: moveDocument([draftRow], [moveRow]), after: moveDocument([], [moveRow]), today: true, completed: false },
@@ -218,9 +219,21 @@ export const moveCases = [
     moved: `${completionHeader}${[todayHeading, moveRow, projectHeading].join("\r\n")}`,
     returned: `${completionHeader}${emptyTodayMove.join("\r\n")}`,
   },
-];
+].map(({ initial, moved, returned }) => ({
+  initial,
+  moved: moved.replace("[[Вторая задача]]", "[[Мастерская/work/Вторая задача.md]]"),
+  returned: returned.replace("[[Вторая задача]]", "[[Мастерская/project inbox/Вторая задача.md]]"),
+}));
 
 export const completedMove = moveDocument([], [secondCompletionRow("x")]);
+const [{ initial: moveInitial, moved: moveResult }] = moveCases;
+const { title: movedTitle } = moveFeedback;
+const { workLink } = taskFileMove;
+const moveReference = (target) => `\r\n## Справка\r\nПодробнее в [[${target}]].\r\n`;
+export const moveWithReference = {
+  initial: `${moveInitial}${moveReference(movedTitle)}`,
+  saved: `${moveResult}${moveReference(workLink)}`,
+};
 export const ambiguousMoveCases = {
   duplicate: moveDocument([moveRow], [moveRow]),
   annotation: moveDocument([], [`${moveRow}${taskAnnotation}${remainingActive}`]),

@@ -88,6 +88,19 @@ export const moveFeedback = {
   duplicatePeriod: /Свойство периода повторяется/,
 };
 
+const taskWorkLink = "Мастерская/work/Вторая задача";
+export const taskFileMove = {
+  workFolder: "Мастерская/work",
+  blogWorkFolder: "Блог/work",
+  workLink: taskWorkLink,
+  workPath: `${taskWorkLink}.md`,
+  inboxPath: "Мастерская/project inbox/Вторая задача.md",
+  externalPath: "Мастерская/Другая папка/Вторая задача.md",
+  writeFailure: "Синтетический отказ записи списка",
+  missingFolder: /папка work/u,
+  occupied: /уже есть файл/u,
+};
+
 export const moveProjectConflict = {
   taskTitle: "Черновик блога",
   renamedProjectPath: "Блог/Мастерская.md",
@@ -179,6 +192,14 @@ export const createTaskCase = {
   redirectedProjectPath: "Архив/Мастерская.md",
   note: /^---\nid: (tsk_[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15})\n---\n$/,
   action: /<button(?=[^>]*aria-label="Новая задача: Мастерская")(?![^>]*disabled="")[^>]*>/,
+};
+
+export const taskTitleBoundary = {
+  maxTitle: "а".repeat(200),
+  overLimit: "а".repeat(201),
+  message: /до 200 символов/u,
+  paddedRename: "  Проверить  сценарий  ",
+  renamedPath: "Мастерская/project inbox/Проверить  сценарий.md",
 };
 
 export const projectLinkCase = {

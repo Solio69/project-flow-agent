@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { externalListEdit, legacyTasks } from "./current-tasks-markdown.mjs";
 import {
   archiveTaskCase, blogTaskMarkdown, completionReviewNotes, createTaskCase, currentTasksExpected, differentTaskNoteMarkdown,
-  iconizeFixture, notePathCopy, projectLinkCase, renameTaskCase, sourceNotePaths, taskNoteMarkdown, transferTaskCase,
+  iconizeFixture, notePathCopy, projectLinkCase, renameTaskCase, sourceNotePaths, taskFileMove, taskNoteMarkdown, transferTaskCase,
 } from "./scaffold-data.mjs";
 
 const require = createRequire(import.meta.url);
@@ -62,6 +62,8 @@ export async function createCurrentTasksFixture({ settings = {} } = {}) {
   const blogNote = { path: blog.path };
   const projectNote = { path: projectNotePath };
   const inbox = { path: createTaskCase.inboxPath, children: [] };
+  const work = { path: taskFileMove.workFolder, children: [] };
+  const blogWork = { path: taskFileMove.blogWorkFolder, children: [] };
   const archive = { path: archiveTaskCase.folder, children: [] };
   const blogInbox = { path: transferTaskCase.inboxPath, children: [] };
   const controls = {
@@ -81,6 +83,7 @@ export async function createCurrentTasksFixture({ settings = {} } = {}) {
     beforeProcess: undefined,
     unindexedPaths: [],
     archiveAvailable: true,
+    workAvailable: true,
     renameFailure: false,
     renameLinkFailure: false,
     updateLinksAfterRename: true,
@@ -208,6 +211,8 @@ export async function createCurrentTasksFixture({ settings = {} } = {}) {
     }),
     getFolderByPath(path) {
       if (path === archive.path) return controls.archiveAvailable ? archive : null;
+      if (path === work.path) return controls.workAvailable ? work : null;
+      if (path === blogWork.path) return blogWork;
       return path === inbox.path ? inbox : path === blogInbox.path ? blogInbox : null;
     },
     getAbstractFileByPath(path) {
@@ -330,9 +335,12 @@ export async function createCurrentTasksFixture({ settings = {} } = {}) {
       await controls.beforeRenameLinks?.();
       if (controls.renameLinkFailure) throw new Error("Link update rejected");
       if (controls.updateLinksAfterRename) {
+        const originalLink = previous.slice(0, -3);
+        const nextLink = path.slice(0, -3);
+        const shortLink = originalLink.slice(originalLink.lastIndexOf("/") + 1);
         controls.markdown = controls.markdown
-          .replaceAll(renameTaskCase.oldLink, path.slice(0, -3))
-          .replaceAll("[[Черновик]]", `[[${path.slice(0, -3)}]]`);
+          .replaceAll(originalLink, nextLink)
+          .replaceAll(`[[${shortLink}]]`, `[[${nextLink}]]`);
         emit("modify", source);
       }
     },
@@ -352,6 +360,7 @@ export async function createCurrentTasksFixture({ settings = {} } = {}) {
     openedNotes,
     writes,
     renames,
+    secondNote,
     createdNotes,
     note,
     replacementNote,

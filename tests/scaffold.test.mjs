@@ -18,7 +18,7 @@ import {
   aliasedBlogTasks, ambiguousCompletion, ambiguousMoveCases, completedBeforeAnnotation, completedMove, completionAcrossAnnotation, completionAlongsideAnnotation,
   completionBeforeBrokenHeading, completionCases, completionOrderCases, completionWithOneActiveTask,
   completionWithShortLink, completionWithTwoTasks, duplicatedCompletion, externalListEdit,
-  moveAfterComment, moveCases, moveWithDuplicatePeriod, obsoleteTasks, propertyTasks,
+  moveAfterComment, moveCases, moveWithDuplicatePeriod, moveWithReference, obsoleteTasks, propertyTasks,
   periodChange, periodWithYamlBlock, readOnlyPeriodCases, renameWithAlias, renameWithoutAliasCases,
   reorderCases, reorderInsideEdgeText, reorderedBlogPanels, reorderWithEdgeText, repeatedBlogPanels,
   taskWithTitlePrefix, transferTaskCases,
@@ -28,7 +28,7 @@ import {
   createTaskCase,
   aliasedBlogExpected, collapsedProjectSettings, completedVisibilityCases, completionFeedback, currentTasksExpected, differentTaskNoteMarkdown, iconizeFixture,
   moveFeedback, moveProjectConflict, notePathCopy, projectLinkCase, reorderTasks, repeatedProjectPanels, sourceNotePaths, taskCheckboxLabel, taskCompletionOrder, taskGripWithIcon, taskNoteMarkdown, tasksDesign,
-  activeTaskOrder, archiveTaskCase, existingPluginSettings, renameTaskCase, transferTaskCase, visiblePluginSettings, visibleTaskOrderBeforeWrite, watchFixture,
+  activeTaskOrder, archiveTaskCase, existingPluginSettings, renameTaskCase, taskFileMove, taskTitleBoundary, transferTaskCase, visiblePluginSettings, visibleTaskOrderBeforeWrite, watchFixture,
 } from "./fixtures/scaffold-data.mjs";
 
 const require = createRequire(import.meta.url);
@@ -398,15 +398,16 @@ test("копирование пути отклоняет ссылку задач
 });
 
 test("дублирование создаёт пустой файл с новым ID в исходном проекте и списке", async (t) => {
-  const { today, todaySaved, project, projectSaved, occupied } = duplicateCases;
+  const { today, todaySaved, project, projectSaved, notePath, title } = duplicateCases;
   for (const [initial, saved] of [[today, todaySaved], [project, projectSaved]]) {
     const { controls, createdNotes, mounts, writes } = await openTasksFixture(t, initial);
     controls.taskMarkdown = renameTaskCase.body;
     const { onDuplicateTask, state: { document: { groups } } } = mounts.at(-1).element.props;
     const original = groups.flatMap(({ tasks }) => tasks).find(({ notePath }) => notePath === renameTaskCase.oldPath);
-    assert.equal(await onDuplicateTask(original), occupied);
-    assert.deepEqual([...createdNotes.keys()], [occupied]);
-    const { markdown } = createdNotes.get(occupied);
+    const result = await onDuplicateTask({ task: original, title });
+    assert.equal(result?.taskPath, notePath);
+    assert.deepEqual([...createdNotes.keys()], [notePath]);
+    const { markdown } = createdNotes.get(notePath);
     assert.match(markdown, /^---\nid: tsk_[a-f\d]{32}\n---\n$/u);
     assert.ok(!markdown.includes(original.id));
     assert.equal(controls.taskMarkdown, renameTaskCase.body);
@@ -414,29 +415,33 @@ test("дублирование создаёт пустой файл с новы�
   }
 });
 
-test("дублирование пропускает занятое имя и повторяет запись уже созданной копии", async (t) => {
-  const { today, occupied, next, savedAfterRetry } = duplicateCases;
+test("дублирование отклоняет занятое имя и повторяет запись уже созданной копии", async (t) => {
+  const { today, title, notePath, todaySaved, occupiedMessage } = duplicateCases;
   const { mounts, controls, createdNotes, writes } = await openTasksFixture(t, today);
-  const duplicate = () => {
+  const duplicate = (draft = title) => {
     const { onDuplicateTask, state: { document: { groups } } } = mounts.at(-1).element.props;
-    return onDuplicateTask(groups[0].tasks[0]);
+    return onDuplicateTask({ task: groups[0].tasks[0], title: draft });
   };
-  controls.unindexedPaths = [occupied];
+  assert.match((await duplicate(mounts.at(-1).element.props.state.document.groups[0].tasks[0].title))?.message, occupiedMessage);
+  controls.unindexedPaths = [notePath];
+  assert.match((await duplicate())?.message, occupiedMessage);
+  assert.equal(createdNotes.size, 0);
+  controls.unindexedPaths = [];
   controls.beforeProcess = () => appendExternalListEdit(controls);
-  assert.equal(await duplicate(), undefined);
-  assert.deepEqual([...createdNotes.keys()], [next]);
+  assert.equal((await duplicate())?.ok, false);
+  assert.deepEqual([...createdNotes.keys()], [notePath]);
   assert.deepEqual(writes, []);
   controls.beforeProcess = undefined;
-  assert.equal(await duplicate(), next);
-  assert.deepEqual([...createdNotes.keys()], [next]);
-  assert.deepEqual(writes, [`${savedAfterRetry}${externalListEdit}`]);
+  assert.equal((await duplicate())?.taskPath, notePath);
+  assert.deepEqual([...createdNotes.keys()], [notePath]);
+  assert.deepEqual(writes, [`${todaySaved}${externalListEdit}`]);
 });
 
 test("дублирование отменяет запись, если исходная ссылка перестала вести к выбранной заметке", async (t) => {
   const { controls, mounts, createdNotes, writes } = await openTasksFixture(t, transferWithShortLink);
   const { onDuplicateTask, state: { document: { groups } } } = mounts.at(-1).element.props;
   controls.beforeReadSource = () => { controls.shortLinkDestination = null; };
-  assert.equal(await onDuplicateTask(groups[0].tasks[0]), undefined);
+  assert.equal((await onDuplicateTask({ task: groups[0].tasks[0], title: duplicateCases.title }))?.ok, false);
   assert.equal(createdNotes.size, 0);
   assert.deepEqual(writes, []);
 });
@@ -450,47 +455,46 @@ test("дублирование отменяет создание после из
     controls.taskMarkdown = differentTaskNoteMarkdown;
   };
 
-  assert.equal(await onDuplicateTask(groups[0].tasks[0]), undefined);
+  assert.equal((await onDuplicateTask({ task: groups[0].tasks[0], title: duplicateCases.title }))?.ok, false);
   assert.equal(createdNotes.size, 0);
   assert.deepEqual(writes, []);
 });
 
 test("дублирование прекращает запись после смены ID и повторно использует файл", async (t) => {
-  const { today, todaySaved, occupied } = duplicateCases;
+  const { today, todaySaved, notePath, title } = duplicateCases;
   const { controls, emitModify, mounts, note, createdNotes, writes } = await openTasksFixture(t, today);
   const duplicate = () => {
     const { onDuplicateTask, state: { document: { groups } } } = mounts.at(-1).element.props;
-    return onDuplicateTask(groups[0].tasks[0]);
+    return onDuplicateTask({ task: groups[0].tasks[0], title });
   };
   controls.beforeProcess = () => {
     note.stat.mtime++;
     controls.taskMarkdown = differentTaskNoteMarkdown;
   };
 
-  assert.equal(await duplicate(), undefined);
-  assert.deepEqual([...createdNotes.keys()], [occupied]);
+  assert.equal((await duplicate())?.ok, false);
+  assert.deepEqual([...createdNotes.keys()], [notePath]);
   assert.deepEqual(writes, []);
-  const copy = createdNotes.get(occupied);
+  const copy = createdNotes.get(notePath);
 
   controls.beforeProcess = undefined;
   controls.taskMarkdown = taskNoteMarkdown;
   note.stat.mtime++;
   await emitModify();
-  assert.equal(await duplicate(), occupied);
-  assert.equal(createdNotes.get(occupied), copy);
+  assert.equal((await duplicate())?.taskPath, notePath);
+  assert.equal(createdNotes.get(notePath), copy);
   assert.deepEqual(writes, [todaySaved]);
 });
 
 test("дублирование не создаёт файл после изменения списка во время проверки имени", async (t) => {
-  const { today, occupied } = duplicateCases;
+  const { today, notePath, title } = duplicateCases;
   const { controls, mounts, createdNotes, writes } = await openTasksFixture(t, today);
   const { onDuplicateTask, state: { document: { groups } } } = mounts.at(-1).element.props;
-  let checks = 0;
   controls.beforeCheckPath = (path) => {
-    if (path === occupied && ++checks === 2) appendExternalListEdit(controls);
+    if (path === notePath) appendExternalListEdit(controls);
   };
 
-  assert.equal(await onDuplicateTask(groups[0].tasks[0]), undefined);
+  assert.equal((await onDuplicateTask({ task: groups[0].tasks[0], title }))?.ok, false);
   assert.equal(controls.markdown, `${today}${externalListEdit}`);
   assert.equal(createdNotes.size, 0);
   assert.deepEqual(writes, []);
@@ -638,6 +642,23 @@ test("переименование сохраняет ID, содержание, 
       { line, id: taskId, completed: true });
     assert.equal(updatedTask.title, newTitle);
   }
+});
+
+test("создание и переименование используют предел после удаления крайних пробелов", async (t) => {
+  const { maxTitle, overLimit, message, paddedRename, renamedPath } = taskTitleBoundary;
+  const { mounts, createdNotes, note, renames, controls } = await openTasksFixture(t, createTaskMarkdown);
+  const props = () => mounts.at(-1).element.props;
+  const create = (title) => props().onCreateTask({ title, projectPath: createTaskCase.projectPath });
+  assert.match((await create(overLimit)).message, message);
+  assert.equal(createdNotes.size, 0);
+  const result = await create(`  ${maxTitle}  `);
+  assert.equal(result.ok, true);
+  assert.equal(result.taskPath, `${createTaskCase.inboxPath}/${maxTitle}.md`);
+  const task = props().state.document.groups.flatMap(({ tasks }) => tasks).find(({ notePath }) => notePath === note.path);
+  const rename = (title) => props().onRenameTask({ task, title, sourceMarkdown: controls.markdown });
+  assert.match((await rename(overLimit)).message, message);
+  assert.equal((await rename(paddedRename)).taskPath, renamedPath);
+  assert.deepEqual(renames, [renamedPath]);
 });
 
 test("переименование обновляет путь и сохраняет псевдоним ссылки", async (t) => {
@@ -964,11 +985,12 @@ test("комментарии на краях не мешают перестан�
 test("активная задача переносится в «Сегодня» по проекту и возвращается в начало проекта", async (t) => {
   for (const { initial, moved, returned } of moveCases) {
     const fixture = await openTasksFixture(t, initial);
-    const { mounts, writes, leaves, ribbonClick } = fixture;
+    const { mounts, writes, leaves, ribbonClick, secondNote, renames } = fixture;
     const move = moveShownTask(mounts);
     assert.match(mounts.at(-1).markup, moveFeedback.toToday);
     await move();
     await move();
+    assert.equal(secondNote.path, taskFileMove.workPath);
     assert.deepEqual(writes, [moved]);
 
     await fixture.activeLeaf.view.onClose();
@@ -976,17 +998,85 @@ test("активная задача переносится в «Сегодня»
     await ribbonClick();
     assert.match(mounts.at(-1).markup, moveFeedback.toProject);
     await moveShownTask(mounts)();
+    assert.equal(secondNote.path, taskFileMove.inboxPath);
+    assert.deepEqual(renames, [taskFileMove.workPath, taskFileMove.inboxPath]);
     assert.deepEqual(writes, [moved, returned]);
   }
 });
 
+test("перенос сохраняет дополнительную ссылку, которую обновил Obsidian", async (t) => {
+  const { initial, saved } = moveWithReference;
+  const { controls, mounts, notices, renames, secondNote } = await openTasksFixture(t, initial);
+  const { workPath } = taskFileMove;
+  await moveShownTask(mounts)();
+  assert.deepEqual(renames, [workPath]);
+  assert.equal(secondNote.path, workPath);
+  assert.equal(controls.markdown, saved);
+  assert.deepEqual(notices, []);
+});
+
+test("перенос сохраняет внешнюю правку рядом с обновлённой ссылкой", async (t) => {
+  const { controls, mounts, notices, secondNote, writes } = await openTasksFixture(t, moveWithReference.initial);
+  const { inboxPath } = taskFileMove;
+  controls.beforeProcess = () => appendExternalListEdit(controls);
+  await moveShownTask(mounts)();
+  assert.equal(secondNote.path, inboxPath);
+  assert.match(notices.at(-1), completionFeedback.conflict);
+  assert.ok(controls.markdown.endsWith(externalListEdit));
+  assert.deepEqual(writes, []);
+});
+
+test("перенос сообщает фактический путь после неполного отката ссылки", async (t) => {
+  const [{ initial }] = moveCases;
+  const { controls, mounts, notices, secondNote, writes } = await openTasksFixture(t, initial);
+  const { inboxPath, writeFailure } = taskFileMove;
+  controls.beforeProcess = () => {
+    controls.updateLinksAfterRename = false;
+    throw new Error(writeFailure);
+  };
+  await moveShownTask(mounts)();
+  assert.equal(secondNote.path, inboxPath);
+  assert.ok(notices.at(-1)?.includes(inboxPath));
+  assert.deepEqual(writes, []);
+});
+
+test("перенос сообщает фактический путь после внешнего перемещения того же файла", async (t) => {
+  const [{ initial }] = moveCases;
+  const fixture = await openTasksFixture(t, initial);
+  const { activeLeaf: { app: { fileManager } }, controls, mounts, notices, secondNote, writes } = fixture;
+  const { externalPath } = taskFileMove;
+  controls.beforeProcess = () => fileManager.renameFile(secondNote, externalPath);
+  await moveShownTask(mounts)();
+  assert.equal(secondNote.path, externalPath);
+  assert.ok(notices.at(-1)?.includes(externalPath));
+  assert.deepEqual(writes, []);
+});
+
+test("перенос сохраняет исходный файл при занятом пути и отсутствии work", async (t) => {
+  const [{ initial }] = moveCases;
+  const { mounts, controls, notices, renames, writes, secondNote } = await openTasksFixture(t, initial);
+  controls.workAvailable = false;
+  await moveShownTask(mounts)();
+  assert.match(notices.at(-1), taskFileMove.missingFolder);
+  controls.workAvailable = true;
+  controls.unindexedPaths = [taskFileMove.workPath];
+  await moveShownTask(mounts)();
+  assert.match(notices.at(-1), taskFileMove.occupied);
+  assert.equal(secondNote.path, taskFileMove.inboxPath);
+  assert.deepEqual(renames, []);
+  assert.deepEqual(writes, []);
+});
+
 test("перенос отменяется при внешней правке, дубле, пояснении и повторном блоке «Сегодня»", async (t) => {
   const { initial } = moveCases[0];
-  const { mounts, notices, controls, writes, emitModify, projectNote } = await openTasksFixture(t, initial);
+  const { mounts, notices, controls, writes, emitModify, projectNote, secondNote, renames } = await openTasksFixture(t, initial);
+  controls.updateLinksAfterRename = false;
   controls.beforeProcess = () => appendExternalListEdit(controls);
   await moveShownTask(mounts)();
   assert.equal(controls.markdown, `${initial}${externalListEdit}`);
   assert.match(notices.at(-1), completionFeedback.conflict);
+  assert.equal(secondNote.path, taskFileMove.inboxPath);
+  assert.deepEqual(renames, [taskFileMove.workPath, taskFileMove.inboxPath]);
 
   controls.beforeProcess = () => { controls.projectLinkDestination = null; };
   await moveShownTask(mounts)();

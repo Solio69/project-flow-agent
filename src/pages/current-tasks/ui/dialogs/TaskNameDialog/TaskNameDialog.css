@@ -2,6 +2,7 @@
   --pfa-create-input-surface: var(--pfa-task-surface);
   --pfa-create-input-border: #d8cae5;
   --pfa-create-focus-accent: #b99fdd;
+  --pfa-name-error: var(--text-error, #96394b);
   --pfa-create-overlay: #382d4526;
   --pfa-create-shadow: #382d4529;
   inline-size: min(430px, calc(100% - 28px));
@@ -19,6 +20,7 @@
   --pfa-create-input-surface: var(--pfa-bg);
   --pfa-create-input-border: #667286;
   --pfa-create-focus-accent: #b48ead;
+  --pfa-name-error: var(--text-error, #f0afb8);
   --pfa-create-overlay: #10141a80;
   --pfa-create-shadow: #10141a99;
 }
@@ -77,6 +79,42 @@
   border-color: color-mix(in srgb, var(--pfa-create-focus-accent) 38%, var(--pfa-surface));
   outline: none;
   box-shadow: 0 2px 12px color-mix(in srgb, var(--pfa-create-focus-accent) 24%, transparent);
+}
+
+.pfa-current-tasks .pfa-task-name {
+  margin-block-start: 4px;
+}
+
+.pfa-current-tasks .pfa-task-name-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-block-start: 4px;
+  color: var(--pfa-caption);
+  font-size: 12px;
+}
+
+.pfa-current-tasks .pfa-task-name-meta label {
+  margin: 0;
+}
+
+.pfa-current-tasks .pfa-task-name-count {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pfa-current-tasks .pfa-task-name-error,
+.pfa-current-tasks .pfa-task-name-count[data-over-limit] {
+  color: var(--pfa-name-error);
+}
+
+.pfa-current-tasks .pfa-task-name-error {
+  margin: 4px 0 0;
+  font-size: 12px;
+}
+
+.pfa-current-tasks .pfa-task-name input[aria-invalid="true"] {
+  border-color: var(--pfa-name-error);
 }
 
 .pfa-current-tasks .pfa-create-fields input[type="radio"]:focus-visible {

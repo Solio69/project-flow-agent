@@ -34,7 +34,7 @@ export function TaskActionsMenu({ label, onRename, onDuplicate, onTransfer, onAr
   const menuId = useId();
   const actions: MenuAction[] = [
     { label: rename, icon: TASK_RENAME_ICON, open: onRename, isDialogAction: true },
-    { label: duplicate, icon: DUPLICATE_TASK_ICON, open: onDuplicate },
+    { label: duplicate, icon: DUPLICATE_TASK_ICON, open: onDuplicate, isDialogAction: true },
     { label: transfer, icon: TASK_TRANSFER_ICON, open: onTransfer, isDialogAction: true },
     REMOVE_TASK_ACTION,
     { label: archive, icon: TASK_ARCHIVE_ICON, open: onArchive, hint: archiveHint, isDialogAction: true },

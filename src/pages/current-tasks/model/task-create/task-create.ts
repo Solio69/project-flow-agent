@@ -14,7 +14,7 @@ import {
   TASK_TITLE_LIMIT, UUID_SEPARATOR, YAML_PROPERTY_SEPARATOR,
 } from "./constants";
 
-const { emptyTitle, invalidTitle, projectMissing, partial } = TASK_CREATE_COPY;
+const { emptyTitle, invalidTitle, titleTooLong, projectMissing, partial } = TASK_CREATE_COPY;
 
 export type CreatedTaskReceipt = { path: string; id: string };
 export type CreateTaskRequest = { title: string; projectPath: string; pending?: CreatedTaskReceipt; afterTask?: EditableTask };
@@ -27,15 +27,20 @@ export class PartialTaskCreation extends TaskEditError {
   }
 }
 
-export function taskFilename(title: string): string {
-  const trimmed = title.trim();
-  if (!trimmed) throw new TaskEditError(emptyTitle);
+export function taskTitleLength(title: string) {
+  return title.trim().replace(MARKDOWN_EXTENSION_PATTERN, EMPTY_STRING).length;
+}
 
-  const invalid = trimmed !== title || title.length > TASK_TITLE_LIMIT || title.startsWith(FILENAME_DOT) ||
-    title.endsWith(FILENAME_DOT) || MARKDOWN_EXTENSION_PATTERN.test(title) ||
-    INVALID_TITLE_CHARACTERS.test(title) || RESERVED_FILENAME.test(title);
-  if (invalid) throw new TaskEditError(invalidTitle);
-  return `${title}${MARKDOWN_EXTENSION}`;
+export function taskFilename(title: string): string {
+  const normalized = title.trim();
+  if (!normalized) throw new TaskEditError(emptyTitle);
+  if (taskTitleLength(normalized) > TASK_TITLE_LIMIT) throw new TaskEditError(titleTooLong);
+
+  const isInvalid = normalized.startsWith(FILENAME_DOT) || normalized.endsWith(FILENAME_DOT) ||
+    MARKDOWN_EXTENSION_PATTERN.test(normalized) || INVALID_TITLE_CHARACTERS.test(normalized) ||
+    RESERVED_FILENAME.test(normalized);
+  if (isInvalid) throw new TaskEditError(invalidTitle);
+  return `${normalized}${MARKDOWN_EXTENSION}`;
 }
 
 export function newTaskNote() {

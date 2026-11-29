@@ -1,10 +1,9 @@
 import { ItemView, Notice, type WorkspaceLeaf } from "obsidian";
 import { createRoot, type Root } from "react-dom/client";
-import { SPACE } from "../../../shared/lib";
 import { CurrentTasks } from "./CurrentTasks";
 import type { ViewPreferences } from "../model/view-preferences";
 import { ERROR_COPY } from "./current-tasks-view.constants";
-import { CURRENT_TASKS_TITLE, CURRENT_TASKS_VIEW } from "../model/current-tasks.constants";
+import { CURRENT_TASKS_TITLE, CURRENT_TASKS_VIEW, LIST_KEY_SEPARATOR } from "../model/current-tasks.constants";
 import {
   archiveCurrentTask,
   changeTaskPeriod,
@@ -46,7 +45,7 @@ const { failed: transferFailed } = TASK_TRANSFER_COPY;
 const { failed: archiveFailed } = TASK_ARCHIVE_COPY;
 const { failed: periodFailed, staleDraft } = PERIOD_WRITE_COPY;
 const { success: copiedPath, failed: copyPathFailed } = NOTE_PATH_COPY;
-const { success: duplicated, retry: retryDuplicate, failed: duplicateFailed } = DUPLICATE_TASK_COPY;
+const { success: duplicated, failed: duplicateFailed } = DUPLICATE_TASK_COPY;
 
 type TaskEditHandlers = {
   onChangePeriod?: ChangePeriod;
@@ -211,26 +210,28 @@ export class CurrentTasksView extends ItemView {
       onReorderTask: (task, destinationLine) => this.runTaskEdit(
         state, () => reorderCurrentTask(this.app, document, task, destinationLine), reorderLog, reorderFailed,
       ),
-      onDuplicateTask: (task) => this.withTaskEdit(state, async () => {
-        const { id } = task;
-        const pending = this.pendingDuplicates.get(id);
-        try {
-          const path = await duplicateCurrentTask(this.app, document, task, pending);
-          this.pendingDuplicates.delete(id);
-          new Notice(duplicated);
-          return path;
-        } catch (error) {
-          if (error instanceof PartialTaskCreation) {
-            this.pendingDuplicates.set(id, error.receipt);
-            new Notice(`${error.message}${SPACE}${retryDuplicate}`);
-          } else if (error instanceof TaskEditError) {
-            new Notice(error.message);
-          } else {
+      onDuplicateTask: async (request) => {
+        const { task: { id }, title } = request;
+        const key = `${id}${LIST_KEY_SEPARATOR}${title.trim()}`;
+        const pending = this.pendingDuplicates.get(key);
+        const result = await this.withTaskEdit<CreateTaskResult>(state, async () => {
+          try {
+            const taskPath = await duplicateCurrentTask(this.app, document, request, pending);
+            this.pendingDuplicates.delete(key);
+            new Notice(duplicated);
+            return { ok: true, taskPath };
+          } catch (error) {
+            if (error instanceof PartialTaskCreation) {
+              this.pendingDuplicates.set(key, error.receipt);
+              return { ok: false, message: error.message, pending: error.receipt };
+            }
+            if (error instanceof TaskEditError) return { ok: false, message: error.message, pending };
             console.error(duplicateLog, error);
-            new Notice(duplicateFailed);
+            return { ok: false, message: duplicateFailed, pending };
           }
-        }
-      }),
+        });
+        return result ?? { ok: false, message: busy, pending };
+      },
       onCreateTask: async (request) => {
         const result = await this.withTaskEdit<CreateTaskResult>(state, async () => {
           try {

@@ -3,4 +3,5 @@ export const COPY = {
   placeholder: "Например, сверить список",
   save: "Сохранить",
   saving: "Сохраняю…",
+  count: (length: number, limit: number) => `${length} / ${limit}`,
 } as const;

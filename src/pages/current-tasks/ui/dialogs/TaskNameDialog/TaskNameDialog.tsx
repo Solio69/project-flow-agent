@@ -1,8 +1,9 @@
 import type { IconName } from "obsidian";
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { ALERT_ROLE, SUBMIT_TYPE } from "../../../../../shared/lib/dom";
 import { CLOSE_ICON, ActionButton, Icon } from "../../../../../shared/ui";
-import { CLOSE_LABEL, EMPTY_STRING } from "../../../../../shared/lib";
+import { CLOSE_LABEL, EMPTY_STRING, SPACE } from "../../../../../shared/lib";
+import { TASK_CREATE_COPY, TASK_TITLE_LIMIT, taskTitleLength } from "../../../model/task-create";
 import { ProjectIcon } from "../../ProjectIcon";
 import { useTaskDialog } from "../use-task-dialog";
 import { COPY } from "./constants";
@@ -12,6 +13,7 @@ type TaskNameSave = (
   title: string,
 ) => Promise<{ ok: true; taskPath: string } | { ok: false; message: string }>;
 const { field, placeholder, save: saveLabel, saving } = COPY;
+const { titleTooLong } = TASK_CREATE_COPY;
 
 function moveCaretToEnd(input: HTMLInputElement) {
   const end = input.value.length;
@@ -26,6 +28,7 @@ export function TaskNameDialog({
   submitLabel = saveLabel,
   failedMessage,
   readOnly: isReadOnly = false,
+  isTitleTaken,
   save,
   onClose,
 }: {
@@ -36,6 +39,7 @@ export function TaskNameDialog({
   submitLabel?: string;
   failedMessage: string;
   readOnly?: boolean;
+  isTitleTaken?: (title: string) => boolean;
   save?: TaskNameSave;
   onClose: (taskPath?: string) => void;
 }) {
@@ -48,18 +52,29 @@ export function TaskNameDialog({
     moveCaretToEnd,
   );
   const headingId = useId();
+  const nameId = useId();
+  const countId = useId();
   const messageId = useId();
   const [taskTitle, setTaskTitle] = useState(initialTitle);
   const [message, setMessage] = useState(EMPTY_STRING);
   const [isBusy, setIsBusy] = useState(false);
   const action = isBusy ? saving : submitLabel;
-  const messageDescription = message ? messageId : undefined;
+  const titleLength = taskTitleLength(taskTitle);
+  const isOverLimit = titleLength > TASK_TITLE_LIMIT;
+  const feedback = isOverLimit ? titleTooLong : message;
+  const description = feedback ? `${countId}${SPACE}${messageId}` : countId;
+  const hasTakenTitle = isTitleTaken?.(taskTitle);
   const isTitleReadOnly = isBusy || isReadOnly;
-  const isSubmitDisabled = isBusy || !save;
+  const isSubmitDisabled = isBusy || !save || !titleLength || isOverLimit || hasTakenTitle;
 
-  async function submitTask(event: FormEvent<HTMLFormElement>) {
+  function handleTitleChange({ currentTarget: { value } }: ChangeEvent<HTMLInputElement>) {
+    setTaskTitle(value);
+    setMessage(EMPTY_STRING);
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (isSubmitting.current || !save) return;
+    if (isSubmitting.current || isSubmitDisabled || !save) return;
     isSubmitting.current = true;
     setIsBusy(true);
     setMessage(EMPTY_STRING);
@@ -83,7 +98,7 @@ export function TaskNameDialog({
       aria-labelledby={headingId}
       {...dialogProps}
     >
-      <form onSubmit={submitTask}>
+      <form onSubmit={handleSubmit}>
         <header className="pfa-create-heading">
           <Icon name={icon} />
           <h2 id={headingId}>{heading}</h2>
@@ -98,24 +113,29 @@ export function TaskNameDialog({
             <ProjectIcon emoji={emoji} />
             <span>{projectName}</span>
           </p>
-          <label>
+          <div className="pfa-task-name">
             <input
+              id={nameId}
               ref={nameInput}
               value={taskTitle}
               placeholder={placeholder}
-              aria-describedby={messageDescription}
+              aria-describedby={description}
+              aria-invalid={Boolean(feedback) || undefined}
               readOnly={isTitleReadOnly}
-              onChange={({ currentTarget }) =>
-                setTaskTitle(currentTarget.value)
-              }
+              onChange={handleTitleChange}
             />
-            <span>{field}</span>
-          </label>
-          {message && (
-            <p className="pfa-create-error" id={messageId} role={ALERT_ROLE}>
-              {message}
-            </p>
-          )}
+            <div className="pfa-task-name-meta">
+              <label htmlFor={nameId}>{field}</label>
+              <span id={countId} className="pfa-task-name-count" data-over-limit={isOverLimit || undefined}>
+                {COPY.count(titleLength, TASK_TITLE_LIMIT)}
+              </span>
+            </div>
+            {feedback && (
+              <p className="pfa-task-name-error" id={messageId} role={ALERT_ROLE}>
+                {feedback}
+              </p>
+            )}
+          </div>
         </div>
         <footer className="pfa-create-actions">
           <button

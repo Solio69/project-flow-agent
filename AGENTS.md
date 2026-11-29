@@ -41,6 +41,5 @@ These rules apply to development tasks in this repository. Follow the current us
 - Локальный коммит и push выполняются по явному поручению пользователя. Сообщение коммита дословно совпадает с видимым заголовком рабочего `spec.md`. На удалённом репозитории разрешены чтение и обычный push в указанную ветку. Pull request создаёт пользователь.
 
 <!-- SPECKIT START -->
-For additional context about technologies to be used, project structure,
-shell commands, and other important information, read the current plan
+Рабочий план: [Названия, дублирование и перенос файлов текущих задач](specs/006-current-task-names-and-files/plan.md).
 <!-- SPECKIT END -->

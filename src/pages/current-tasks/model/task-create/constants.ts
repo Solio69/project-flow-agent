@@ -2,9 +2,11 @@ import { UNCHECKED_MARK, WIKI_LINK_DELIMITERS } from "../parse-current-tasks.con
 
 const [wikiLinkStart, wikiLinkEnd] = WIKI_LINK_DELIMITERS;
 
+export const TASK_TITLE_LIMIT = 200;
 export const TASK_CREATE_COPY = {
   emptyTitle: "Введите название задачи.",
-  invalidTitle: "Введите название без недопустимых символов, пробелов по краям и расширения .md.",
+  invalidTitle: "Введите название без недопустимых символов и расширения .md.",
+  titleTooLong: `Сократите название до ${TASK_TITLE_LIMIT} символов без .md`,
   occupiedPath: "В этой папке уже есть файл или папка с таким названием.",
   projectMissing: "Не удалось однозначно определить карточку проекта.",
   inboxMissing: "В выбранном проекте не найдена папка project inbox.",
@@ -16,7 +18,6 @@ export const TASK_CREATE_COPY = {
 
 export const PROJECT_INBOX = "project inbox";
 export const TASK_CREATE_TITLE = "Новая задача";
-export const TASK_TITLE_LIMIT = 200;
 export const FILENAME_DOT = ".";
 export const INVALID_TITLE_CHARACTERS = /[<>:"/\\|?*#[\]^\x00-\x1f]|%%/u;
 export const RESERVED_FILENAME = /^(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])(?:\.|$)/iu;

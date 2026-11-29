@@ -1,13 +1,15 @@
-import { EMPTY_STRING } from "../../../../shared/lib";
-import { TASK_TITLE_LIMIT } from "../task-create";
+import type { CreateTaskResult } from "../task-create";
 import type { EditableTask } from "../task-edit";
-import { EXISTING_COPY_SUFFIX, FIRST_COPY, FIRST_COPY_NUMBER, NUMBERED_COPY } from "./constants";
+import type { LinkedTaskGroup } from "../linked-tasks";
+import type { TaskProject } from "../task-projects";
 
-export { DUPLICATE_TASK_COPY, DUPLICATE_TASK_ICON, FIRST_COPY_NUMBER } from "./constants";
-export type DuplicateTask = (task: EditableTask) => Promise<string | undefined>;
+export { DUPLICATE_TASK_COPY, DUPLICATE_TASK_ICON } from "./constants";
+export type DuplicateTaskRequest = { task: EditableTask; title: string };
+export type DuplicateTask = (request: DuplicateTaskRequest) => Promise<CreateTaskResult>;
+export type DuplicateSelection = { task: EditableTask; project: TaskProject };
 
-export function copyTitle(original: string, number: number) {
-  const suffix = number === FIRST_COPY_NUMBER ? FIRST_COPY : NUMBERED_COPY(number);
-  const base = original.replace(EXISTING_COPY_SUFFIX, EMPTY_STRING);
-  return `${base.slice(0, TASK_TITLE_LIMIT - suffix.length).trimEnd()}${suffix}`;
+export function isDuplicateTitleTaken(groups: LinkedTaskGroup[], projectPath: string, title: string) {
+  const key = title.trim().toLowerCase();
+  return groups.some(({ notePath, tasks }) => tasks.some(({ projectPath: taskProject, title: other }) =>
+    (taskProject ?? notePath) === projectPath && other.trim().toLowerCase() === key));
 }

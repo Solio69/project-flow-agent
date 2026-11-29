@@ -3,15 +3,19 @@ import { resolveLink } from "../../../shared/api/obsidian";
 import type { LinkedTaskGroup, TasksSnapshot } from "../model/linked-tasks";
 import { projectFolder } from "../model/project-folder";
 import { updateCompletionMark } from "../model/task-completion";
+import { PROJECT_INBOX, TASK_CREATE_COPY } from "../model/task-create";
 import { TASK_EDIT_COPY, TaskEditError, type EditableTask } from "../model/task-edit";
 import { isTodayGroup } from "../model/task-group";
-import { moveTaskRow, TASK_MOVE_COPY } from "../model/task-move";
+import { moveTaskRow, PROJECT_WORK, TASK_MOVE_COPY } from "../model/task-move";
 import { reorderTaskRow } from "../model/task-reorder";
 import { assertCurrentSource, requireSource } from "./source-note";
+import { resolveProjectFolder } from "./resolve-project-folder";
+import { moveTaskFileAndUpdateList, taskFilePathIn } from "./task-file-move";
 import { readTaskId } from "./task-note-id";
 
 const { conflict, taskChanged, duplicateTask } = TASK_EDIT_COPY;
-const { activeTaskRequired, projectSection, todaySection } = TASK_MOVE_COPY;
+const { activeTaskRequired, projectSection, todaySection, workMissing, failed, partial } = TASK_MOVE_COPY;
+const { inboxMissing } = TASK_CREATE_COPY;
 
 export async function setTaskCompletion(
   app: App,
@@ -75,23 +79,44 @@ export async function moveCurrentTask(app: App, snapshot: TasksSnapshot, task: E
   const project = findProjectGroup(groups, sourcePath, notePath, ({ notePath: path }) => path);
   if (origin !== today && origin !== project) throw new TaskEditError(projectSection);
 
-  const destination = origin === today ? project : today;
+  const isMovingToToday = origin !== today;
+  const destination = isMovingToToday ? today : project;
+  const { notePath: projectPath } = project;
+  if (!projectPath) throw new TaskEditError(projectSection);
   const { line: headingLine, tasks: destinationTasks } = destination;
   let afterLine = headingLine;
-  if (destination === today) {
-    const { notePath: targetProjectPath } = project;
+  if (isMovingToToday) {
     let lastActive: number | undefined;
     let lastFromProject: number | undefined;
-    for (const { completed: done, line, projectPath } of destinationTasks) {
+    for (const { completed: done, line, projectPath: rowProjectPath } of destinationTasks) {
       if (done) continue;
       lastActive = line;
-      if (projectPath === targetProjectPath) lastFromProject = line;
+      if (rowProjectPath === projectPath) lastFromProject = line;
     }
     afterLine = lastFromProject ?? lastActive ?? headingLine;
   }
 
-  const edit = (markdown: string) => moveTaskRow(markdown, task, { headingLine, afterLine });
-  await writeTaskEdit(app, snapshot, task, edit, project);
+  const folderName = isMovingToToday ? PROJECT_WORK : PROJECT_INBOX;
+  const missingFolder = isMovingToToday ? workMissing : inboxMissing;
+  const projectFile = resolveMoveProject(app, snapshot, notePath, project);
+  const { folderPath, source, assertCurrent } = resolveProjectFolder(app, snapshot, projectPath, folderName, missingFolder);
+  const taskPath = taskFilePathIn(folderPath, notePath);
+  const assertTaskEdit = await prepareTaskEdit(app, snapshot, task, true);
+  await moveTaskFileAndUpdateList(app, snapshot, task, {
+    source,
+    taskPath,
+    isListUpdateOnly: notePath === taskPath,
+    restoreOnFailure: true,
+    assertCurrent: (hasMoved) => {
+      if (resolveMoveProject(app, snapshot, notePath, project) !== projectFile)
+        throw new TaskEditError(projectSection);
+      assertCurrent();
+      assertTaskEdit(hasMoved);
+    },
+    editList: (markdown, row) => moveTaskRow(markdown, row, { headingLine, afterLine }),
+    failedMessage: failed,
+    partialError: (path) => new TaskEditError(partial(path)),
+  });
 }
 
 async function writeTaskEdit(
@@ -99,17 +124,28 @@ async function writeTaskEdit(
   snapshot: TasksSnapshot,
   task: EditableTask,
   edit: (markdown: string) => string,
-  project?: LinkedTaskGroup,
 ) {
   const { vault } = app;
-  const { sourcePath, sourceMarkdown, groups } = snapshot;
-  const { id, notePath, link } = task;
+  const { sourcePath, sourceMarkdown } = snapshot;
   const source = requireSource(app, sourcePath);
+  const nextMarkdown = edit(sourceMarkdown);
+  const assertTaskEdit = await prepareTaskEdit(app, snapshot, task);
+  const saved = await vault.process(source, (current) => {
+    assertCurrentSource(app, source, sourcePath);
+    assertTaskEdit();
+    if (current === nextMarkdown) return current;
+    if (current !== sourceMarkdown) throw new TaskEditError(conflict);
+    return nextMarkdown;
+  });
+  if (saved !== nextMarkdown) throw new TaskEditError(conflict);
+}
 
+async function prepareTaskEdit(app: App, snapshot: TasksSnapshot, task: EditableTask, isMovingFile = false) {
+  const { vault } = app;
+  const { sourcePath, groups } = snapshot;
+  const { id, notePath, link } = task;
   const tasks = groups.flatMap((group) => group.tasks);
   if (!tasks.includes(task)) throw new TaskEditError(conflict);
-  const nextMarkdown = edit(sourceMarkdown);
-  const projectFile = project ? resolveMoveProject(app, snapshot, notePath, project) : undefined;
 
   const filesByLink = new Map<string, TFile | null>();
   for (const { link: rowLink, notePath: rowPath } of tasks) {
@@ -117,7 +153,7 @@ async function writeTaskEdit(
     const file = filesByLink.has(rowLink)
       ? filesByLink.get(rowLink) ?? null
       : resolveLink(app, sourcePath, rowLink).file;
-    if (project && file?.path !== rowPath) throw new TaskEditError(taskChanged);
+    if (isMovingFile && file?.path !== rowPath) throw new TaskEditError(taskChanged);
     filesByLink.set(rowLink, file);
   }
   const selectedFile = filesByLink.get(link);
@@ -147,15 +183,14 @@ async function writeTaskEdit(
   });
   if (matchingRows.length > 1) throw new TaskEditError(duplicateTask);
 
-  const saved = await vault.process(source, (current) => {
-    assertCurrentSource(app, source, sourcePath);
-    if (project && resolveMoveProject(app, snapshot, notePath, project) !== projectFile)
-      throw new TaskEditError(projectSection);
+  return (hasMoved = false) => {
     for (const [rowLink, expectedFile] of filesByLink) {
+      if (hasMoved && expectedFile === selectedFile) continue;
       const { file } = resolveLink(app, sourcePath, rowLink);
       if (file !== expectedFile) throw new TaskEditError(taskChanged);
     }
     for (const { file, path, mtime, size } of versions) {
+      if (hasMoved && file === selectedFile) continue;
       const {
         path: currentPath,
         stat: { mtime: currentMtime, size: currentSize },
@@ -165,9 +200,5 @@ async function writeTaskEdit(
       if (!sameFile || currentMtime !== mtime || currentSize !== size)
         throw new TaskEditError(taskChanged);
     }
-    if (current === nextMarkdown) return current;
-    if (current !== sourceMarkdown) throw new TaskEditError(conflict);
-    return nextMarkdown;
-  });
-  if (saved !== nextMarkdown) throw new TaskEditError(conflict);
+  };
 }

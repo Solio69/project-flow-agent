@@ -23,7 +23,7 @@ function taskLinkKey(path: string) {
 
 export function createTaskReferenceMatcher(app: App, sourcePath: string, path: string, title: string) {
   const pathKey = taskLinkKey(path);
-  const titleKey = title.toLowerCase();
+  const titleKey = title.trim().toLowerCase();
 
   return ({ link }: LinkedTask) => {
     if (!link) return false;

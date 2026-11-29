@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import { SPACE } from "../../../../shared/lib";
 import { FOCUS_WITHOUT_SCROLL } from "../../../../shared/lib/dom";
-import type { RequestCreateTask } from "../dialogs/CreateTaskDialog";
+import type { RequestCreateTask, RequestDuplicateTask } from "../dialogs/CreateTaskDialog";
 import type { OpenNote } from "../NoteLink";
 import type { RequestRenameTask } from "../dialogs/RenameTaskDialog";
 import type { TaskFromButton } from "../Task";
@@ -109,7 +109,7 @@ export function TasksList({
   onRequestRenameTask?: RequestRenameTask;
   onRequestTransferTask?: RequestTransferTask;
   onRequestArchiveTask?: RequestArchiveTask;
-  onRequestDuplicateTask?: TaskFromButton;
+  onRequestDuplicateTask?: RequestDuplicateTask;
   onCopyTaskPath?: CopyTaskPath;
   lastTransfer?: TransferReceipt;
 }) {
