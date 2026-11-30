@@ -17,17 +17,22 @@ function isButtonOverList(button: HTMLButtonElement, list: HTMLDivElement) {
   return isAboveListBottom && isBelowListTop;
 }
 
-export function BackToTop({ container, heading, page, panels, isListVisible }: {
+export function BackToTop({ container, heading, page, panels, isListVisible, hiddenListScrollTop }: {
   container: HTMLElement;
   heading: RefObject<HTMLHeadingElement | null>;
   page: RefObject<HTMLElement | null>;
   panels: RefObject<HTMLDivElement | null>;
   isListVisible: boolean;
+  hiddenListScrollTop?: number;
 }) {
   const { ownerDocument: { defaultView } } = container;
   const buttonRef = useRef<HTMLButtonElement>(null);
   const [isVisible, setIsVisible] = useState(false);
   const [isOverList, setIsOverList] = useState(false);
+
+  useLayoutEffect(() => {
+    if (hiddenListScrollTop !== undefined) setIsVisible(hiddenListScrollTop > SCROLL_START);
+  }, [hiddenListScrollTop]);
 
   useLayoutEffect(() => {
     if (!isListVisible) return;

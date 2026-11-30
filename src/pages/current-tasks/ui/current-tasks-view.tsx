@@ -1,8 +1,9 @@
-import { ItemView, Notice, type WorkspaceLeaf } from "obsidian";
+import { ItemView, Notice, type ViewStateResult, type WorkspaceLeaf } from "obsidian";
 import { createRoot, type Root } from "react-dom/client";
+import { isFiniteNumber, isRecord } from "../../../shared/lib";
 import { CurrentTasks } from "./CurrentTasks";
 import type { ViewPreferences } from "../model/view-preferences";
-import { ERROR_COPY } from "./current-tasks-view.constants";
+import { ERROR_COPY, STATISTICS_SCREEN } from "./current-tasks-view.constants";
 import { CURRENT_TASKS_TITLE, CURRENT_TASKS_VIEW, LIST_KEY_SEPARATOR } from "../model/current-tasks.constants";
 import {
   archiveCurrentTask,
@@ -38,6 +39,7 @@ const { loading, error: errorState, ready } = CURRENT_TASKS_STATE;
 const {
   sourceMissing, sourceUnreadable, noteOpenFailed, readLog, openLog, periodLog, copyPathLog, duplicateLog,
   completionLog, completionFailed, moveLog, moveFailed, reorderLog, reorderFailed, createLog, renameLog, transferLog, archiveLog,
+  statisticsNavigationFailed, statisticsNavigationLog,
 } = ERROR_COPY;
 const { failed: createFailed, busy } = TASK_CREATE_COPY;
 const { failed: renameFailed } = TASK_RENAME_COPY;
@@ -63,6 +65,9 @@ export class CurrentTasksView extends ItemView {
   navigation = true;
 
   private root?: Root;
+  private state: CurrentTasksState = { kind: loading };
+  private isStatisticsOpen = false;
+  private statisticsListEntry?: { scrollTop?: number };
   private stopWatching?: () => void;
   private relatedPaths = new Set<string>();
   private readingPaths?: ReadonlySet<string>;
@@ -80,6 +85,40 @@ export class CurrentTasksView extends ItemView {
 
   getDisplayText(): string {
     return CURRENT_TASKS_TITLE;
+  }
+
+  override getState(): Record<string, unknown> {
+    return this.isStatisticsOpen ? { screen: STATISTICS_SCREEN } : {};
+  }
+
+  override async setState(state: unknown, result: ViewStateResult): Promise<void> {
+    await super.setState(state, result);
+    const isStatisticsOpen = isRecord(state) && state.screen === STATISTICS_SCREEN;
+    if (isStatisticsOpen === this.isStatisticsOpen) return;
+
+    if (isStatisticsOpen) {
+      if (this.statisticsListEntry) this.statisticsListEntry = { scrollTop: this.contentEl.scrollTop };
+      result.history = true;
+    }
+    this.isStatisticsOpen = isStatisticsOpen;
+    this.render();
+  }
+
+  override getEphemeralState(): Record<string, unknown> {
+    const state = super.getEphemeralState();
+    const { isStatisticsOpen, statisticsListEntry } = this;
+    return isStatisticsOpen && statisticsListEntry ? { ...state, statisticsListEntry } : state;
+  }
+
+  override setEphemeralState(state: unknown): void {
+    super.setEphemeralState(state);
+    if (!this.isStatisticsOpen || this.statisticsListEntry || !isRecord(state)) return;
+
+    const { statisticsListEntry } = state;
+    if (!isRecord(statisticsListEntry)) return;
+    const { scrollTop } = statisticsListEntry;
+    this.statisticsListEntry = { scrollTop: isFiniteNumber(scrollTop) ? scrollTop : undefined };
+    this.render();
   }
 
   async onOpen(): Promise<void> {
@@ -124,7 +163,17 @@ export class CurrentTasksView extends ItemView {
     this.render(state);
   }
 
-  private render(state: CurrentTasksState): void {
+  private render(state = this.state): void {
+    this.state = state;
+    const onOpenStatistics = async () => {
+      this.statisticsListEntry ??= { scrollTop: this.contentEl.scrollTop };
+      await this.setStatisticsScreen(true);
+    };
+    const onBackFromStatistics = async () => {
+      const { defaultView } = this.contentEl.ownerDocument;
+      if (defaultView && this.statisticsListEntry) return defaultView.history.back();
+      await this.setStatisticsScreen(false);
+    };
     const onOpenNote = async (link: string, forceNewTab = false) => {
       if (!isKindReady(state)) return;
       const { sourcePath } = state.document;
@@ -157,6 +206,10 @@ export class CurrentTasksView extends ItemView {
         state={state}
         preferences={this.preferences}
         scrollContainer={this.contentEl}
+        isStatisticsOpen={this.isStatisticsOpen}
+        statisticsReturnScroll={this.statisticsListEntry?.scrollTop}
+        onOpenStatistics={onOpenStatistics}
+        onBackFromStatistics={onBackFromStatistics}
         onOpenNote={onOpenNote}
         onOpenSource={onOpenSource}
         onCopyTaskPath={onCopyTaskPath}
@@ -171,6 +224,16 @@ export class CurrentTasksView extends ItemView {
     } catch (error) {
       console.error(openLog, error);
       new Notice(noteOpenFailed);
+    }
+  }
+
+  private async setStatisticsScreen(isStatisticsOpen: boolean) {
+    const state = isStatisticsOpen ? { screen: STATISTICS_SCREEN } : undefined;
+    try {
+      await this.leaf.setViewState({ type: CURRENT_TASKS_VIEW, state });
+    } catch (error) {
+      console.error(statisticsNavigationLog, error);
+      new Notice(statisticsNavigationFailed);
     }
   }
 

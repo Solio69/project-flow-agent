@@ -19,6 +19,11 @@ export const completionArchiveCase = {
   writeFailure: "Синтетический отказ после записи свойств",
 };
 export const statisticsButton = /<button(?=[^>]*aria-label="Статистика")(?![^>]*(?:aria-disabled="true"|disabled=""))[^>]*>/u;
+export const statisticsNavigation = {
+  heading: /<h2[^>]*>Статистика<\/h2>/u,
+  firstListPosition: 720,
+  nextListPosition: 340,
+};
 
 export const archiveTaskCase = {
   folder: "Мастерская/archive",

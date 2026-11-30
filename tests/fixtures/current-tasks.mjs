@@ -137,13 +137,25 @@ export async function createCurrentTasksFixture({ settings = {}, taskNotePath = 
   }
 
   class ItemView {
-    contentEl = { ownerDocument: { defaultView: null } };
     navigation = false;
 
     constructor(leaf) {
       this.app = leaf.app;
       this.leaf = leaf;
+      this.contentEl = { scrollTop: 0, ownerDocument: { defaultView: { history: { back: () => leaf.goBack() } } } };
     }
+
+    getState() {
+      return {};
+    }
+
+    async setState() {}
+
+    getEphemeralState() {
+      return {};
+    }
+
+    setEphemeralState() {}
   }
 
   class Notice {
@@ -167,18 +179,38 @@ export async function createCurrentTasksFixture({ settings = {}, taskNotePath = 
       const leaf = {
         app,
         history: [],
+        forwardHistory: [],
         pinned: false,
         getViewState() {
-          return { pinned: this.pinned };
+          if (!this.view) return this.noteState;
+          return {
+            type: this.view.getViewType(),
+            state: this.view.getState(),
+            pinned: this.pinned,
+            ephemeralState: this.view.getEphemeralState(),
+          };
         },
-        async setViewState({ type }) {
+        async setViewState({ type, state, popstate }, ephemeralState) {
           await Promise.resolve();
           if (controls.failNextOpen) {
             controls.failNextOpen = false;
             throw new Error("Вкладка недоступна");
           }
-          this.view = views.get(type)(this);
-          await this.view.onOpen();
+          const previous = this.getViewState();
+          const canReuseView = this.view?.getViewType() === type;
+          if (!canReuseView) {
+            await this.view?.onClose?.();
+            this.view = views.get(type)?.(this);
+            await this.view?.onOpen();
+          }
+          this.noteState = this.view ? undefined : { type, state };
+          const result = { history: !canReuseView };
+          await this.view?.setState(state ?? {}, result);
+          if (ephemeralState) this.view?.setEphemeralState(ephemeralState);
+          if (result.history && previous && !popstate) {
+            this.history.push(previous);
+            this.forwardHistory.length = 0;
+          }
         },
         detach() {
           leaves.splice(leaves.indexOf(this), 1);
@@ -189,13 +221,20 @@ export async function createCurrentTasksFixture({ settings = {}, taskNotePath = 
             throw new Error("Заметка недоступна");
           }
           openedNotes.push(file.path);
-          if (this.view?.navigation) this.history.push(this.view.getViewType());
-          await this.view?.onClose?.();
-          this.view = undefined;
+          await this.setViewState({ type: "markdown", state: { file: file.path } });
           if (active) activeLeaf = this;
         },
         async goBack() {
-          await this.setViewState({ type: this.history.pop() });
+          const previous = this.history.pop();
+          if (!previous) return;
+          this.forwardHistory.push(this.getViewState());
+          await this.setViewState({ ...previous, popstate: true }, previous.ephemeralState);
+        },
+        async goForward() {
+          const next = this.forwardHistory.pop();
+          if (!next) return;
+          this.history.push(this.getViewState());
+          await this.setViewState({ ...next, popstate: true }, next.ephemeralState);
         },
       };
       leaves.push(leaf);

@@ -51,12 +51,16 @@ function focusCreatedTask(control: HTMLButtonElement, path: string, selector?: s
 export function CurrentTasks({
   title, state, preferences: { get, subscribe, setCompletedVisible, setProjectsCollapsed }, scrollContainer, onChangePeriod,
   onOpenNote, onOpenSource, onSetCompleted, onMoveTask, onReorderTask, onCreateTask, onRenameTask, onTransferTask, onArchiveTask,
-  onCopyTaskPath, onDuplicateTask,
+  onCopyTaskPath, onDuplicateTask, isStatisticsOpen, statisticsReturnScroll, onOpenStatistics, onBackFromStatistics,
 }: {
   title: string;
   state: CurrentTasksState;
   preferences: ViewPreferences;
   scrollContainer: HTMLElement;
+  isStatisticsOpen: boolean;
+  statisticsReturnScroll?: number;
+  onOpenStatistics: () => void;
+  onBackFromStatistics: () => void;
   onOpenNote: OpenNote;
   onOpenSource: () => Promise<void>;
   onChangePeriod?: ChangePeriod;
@@ -80,8 +84,7 @@ export function CurrentTasks({
   const taskActionFocus = useRef<TaskActionFocus | null>(null);
   const [transferSelection, setTransferSelection] = useState<TransferSelection>();
   const [lastTransfer, setLastTransfer] = useState<TransferReceipt>();
-  const [isStatisticsOpen, setIsStatisticsOpen] = useState(false);
-  const savedListScroll = useRef<number | null>(null);
+  const wasStatisticsOpen = useRef(false);
   const statisticsButton = useRef<HTMLButtonElement>(null);
   const statisticsHeading = useRef<HTMLHeadingElement>(null);
   const statisticsId = useId();
@@ -93,23 +96,19 @@ export function CurrentTasks({
   const isReady = isKindReady(state);
   const sourcePath = isReady ? state.document.sourcePath : undefined;
   const sourceNote = { title, link: sourcePath, notePath: sourcePath };
-  function openStatistics() {
-    savedListScroll.current = scrollContainer.scrollTop;
-    setIsStatisticsOpen(true);
-  }
-
+  const hiddenListScrollTop = isStatisticsOpen ? statisticsReturnScroll : undefined;
   useLayoutEffect(() => {
-    const { current: scrollTop } = savedListScroll;
+    const isReturningToList = wasStatisticsOpen.current && !isStatisticsOpen;
+    wasStatisticsOpen.current = isStatisticsOpen;
     if (isStatisticsOpen) {
       scrollContainer.scrollTop = SCROLL_TOP;
       focusTaskElement(statisticsHeading.current, FOCUS_WITHOUT_SCROLL);
-    } else if (scrollTop !== null) {
-      savedListScroll.current = null;
-      scrollContainer.scrollTop = scrollTop;
+    } else if (isReturningToList) {
+      if (statisticsReturnScroll !== undefined) scrollContainer.scrollTop = statisticsReturnScroll;
       if (!focusTaskControl(statisticsButton.current, FOCUS_WITHOUT_SCROLL))
         focusTaskElement(pageHeading.current, FOCUS_WITHOUT_SCROLL);
     }
-  }, [isStatisticsOpen, scrollContainer]);
+  }, [isStatisticsOpen, scrollContainer, statisticsReturnScroll]);
   const requestCreateTask: RequestCreateTask | undefined = onCreateTask
     ? (project, control) => {
       createFocus.current = { control };
@@ -253,7 +252,7 @@ export function CurrentTasks({
           onRequestDuplicateTask={requestDuplicateTask}
           onCopyTaskPath={onCopyTaskPath}
           lastTransfer={lastTransfer}
-          onOpenStatistics={openStatistics}
+          onOpenStatistics={onOpenStatistics}
           statisticsId={statisticsId}
           statisticsButton={statisticsButton}
         />
@@ -275,7 +274,14 @@ export function CurrentTasks({
           </h2>
         </header>
         {renderContent()}
-        <BackToTop container={scrollContainer} heading={pageHeading} page={screen} panels={panels} isListVisible={isReady && !isStatisticsOpen} />
+        <BackToTop
+          container={scrollContainer}
+          heading={pageHeading}
+          page={screen}
+          panels={panels}
+          isListVisible={isReady && !isStatisticsOpen}
+          hiddenListScrollTop={hiddenListScrollTop}
+        />
       </div>
       <div id={statisticsId} hidden={!isStatisticsOpen}>
         {isStatisticsOpen && (
@@ -283,7 +289,7 @@ export function CurrentTasks({
             document={isReady ? state.document : undefined}
             headingRef={statisticsHeading}
             listId={listId}
-            onBack={() => setIsStatisticsOpen(false)}
+            onBack={onBackFromStatistics}
           />
         )}
       </div>
