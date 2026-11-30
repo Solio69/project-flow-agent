@@ -57,11 +57,11 @@ export function TaskTransferDialog({ selection: { task, owner, destinations }, t
     }
   }
 
-  function renderDestination({ path, title: projectTitle, emoji }: TaskProject, index: number) {
+  function renderDestination({ path, title, emoji }: TaskProject, index: number) {
     return (
       <label key={path}>
         <ProjectIcon emoji={emoji} />
-        <span>{projectTitle}</span>
+        <span>{title}</span>
         <input
           ref={index === 0 ? firstChoice : undefined}
           type={RADIO_TYPE}

@@ -9,8 +9,8 @@ import {
   calendarDays, localToday, shiftCalendarDay, shiftCalendarMonth, type DateSelection,
 } from "../../model/task-period";
 import type { TaskPeriod } from "../../model/types";
-import { COPY, DAY_OFFSETS, FULL_DATE, ICONS, MONTH_NAME, TAB_ORDER, WEEKDAYS } from "./constants";
-import { periodText } from "./format";
+import { COPY, DAY_OFFSETS, ICONS, TAB_ORDER, WEEKDAYS } from "./constants";
+import { FULL_DATE, MONTH_NAME, periodText } from "../calendar-format";
 
 const { picker, previous, next, days: daysLabel, chooseStart, chooseEnd, apply } = COPY;
 const { previous: previousIcon, next: nextIcon } = ICONS;

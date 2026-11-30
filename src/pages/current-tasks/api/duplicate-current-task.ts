@@ -23,7 +23,7 @@ export async function duplicateCurrentTask(
 
   const owner = describeTaskProjects(groups, notePath)?.owner;
   if (!owner) throw new TaskEditError(projectMissing);
-  const { path: projectPath } = owner;
-  if (!pending && isDuplicateTitleTaken(groups, projectPath, title)) throw new TaskEditError(occupied);
-  return createCurrentTask(app, snapshot, { title, projectPath, afterTask: source, pending });
+  const { path } = owner;
+  if (!pending && isDuplicateTitleTaken(groups, path, title)) throw new TaskEditError(occupied);
+  return createCurrentTask(app, snapshot, { title, projectPath: path, afterTask: source, pending });
 }

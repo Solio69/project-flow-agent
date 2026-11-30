@@ -63,10 +63,21 @@ export const lateCompletionDateUpdate = {
   expected: "2026-11-24",
 };
 
-const [{ checked: rootTaskChecked, unchecked: rootTaskUnchecked }] = completionCases;
+const displayedCompletionDate = "2026-11-29";
+export const completionDateDisplay = {
+  archivedActive: standardCompletionArchive[0].checked.replace("[x]", "[ ]"),
+  noteWithDate: `---\nid: tsk_example\ncompleted_at: ${displayedCompletionDate}\n---\n`,
+  noteWithZeroYear: "---\nid: tsk_example\ncompleted_at: 0000-01-01\n---\n",
+  noteWithInvalidDate: "---\nid: tsk_example\ncompleted_at: 2026-11-31\n---\n",
+  expectedDate: displayedCompletionDate,
+  dateElement: /<time\b/u,
+  caption: /<span[^>]*>Выполнено <\/span><time(?=[^>]*datetime="2026-11-29")(?![^>]*aria-label)[^>]*>29 ноября<\/time>/iu,
+};
+
+const [{ checked, unchecked }] = completionCases;
 export const legacyRootCompletion = {
-  before: rootTaskChecked.replace(oldLink, completionArchiveCase.rootPath),
-  after: rootTaskUnchecked.replace(oldLink, completionArchiveCase.rootPath),
+  before: checked.replace(oldLink, completionArchiveCase.rootPath),
+  after: unchecked.replace(oldLink, completionArchiveCase.rootPath),
 };
 export const completionOriginUpdate = {
   original: "---\nid: tsk_example\ncompleted_at: 2026-11-28\ncompletion_origin: project inbox\n---\n",
@@ -260,13 +271,13 @@ export const moveCases = [
 }));
 
 export const completedMove = moveDocument([], [secondCompletionRow("x")]);
-const [{ initial: moveInitial, moved: moveResult }] = moveCases;
-const { title: movedTitle } = moveFeedback;
+const [{ initial, moved }] = moveCases;
+const { title } = moveFeedback;
 const { workLink } = taskFileMove;
 const moveReference = (target) => `\r\n## Справка\r\nПодробнее в [[${target}]].\r\n`;
 export const moveWithReference = {
-  initial: `${moveInitial}${moveReference(movedTitle)}`,
-  saved: `${moveResult}${moveReference(workLink)}`,
+  initial: `${initial}${moveReference(title)}`,
+  saved: `${moved}${moveReference(workLink)}`,
 };
 export const ambiguousMoveCases = {
   duplicate: moveDocument([moveRow], [moveRow]),

@@ -7,9 +7,9 @@ export type TaskProjects = { owner: TaskProject; destinations: TaskProject[] };
 
 export function describeTaskProjects(groups: LinkedTaskGroup[], taskPath: string): TaskProjects | undefined {
   const projects = groups.flatMap((group) => {
-    const { notePath, title, projectEmoji: emoji } = group;
+    const { notePath, title, projectEmoji } = group;
     const folder = notePath && vaultParentPath(notePath);
-    return !isTodayGroup(group) && notePath && folder ? [{ path: notePath, title, emoji, folder }] : [];
+    return !isTodayGroup(group) && notePath && folder ? [{ path: notePath, title, emoji: projectEmoji, folder }] : [];
   });
   const ownership = projects.filter(({ folder }) => taskPath.startsWith(`${folder}${VAULT_PATH_SEPARATOR}`));
   const [owner, ambiguousOwner] = ownership;

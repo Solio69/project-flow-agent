@@ -17,7 +17,7 @@ import {
   createTaskAlreadyToday, createTaskMarkdown, danglingCreateTaskMarkdown, danglingHeadingTaskMarkdown, duplicateCases,
   aliasedBlogTasks, ambiguousCompletion, ambiguousMoveCases, completedBeforeAnnotation, completedMove, completionAcrossAnnotation, completionAlongsideAnnotation,
   completionArchiveRoundTrip, completionBeforeBrokenHeading, completionCases, completionOrderCases, completionWithOneActiveTask,
-  completionOriginUpdate, completionWithShortLink, completionWithTwoTasks, duplicatedCompletion, externalListEdit,
+  completionDateDisplay, completionOriginUpdate, completionWithShortLink, completionWithTwoTasks, duplicatedCompletion, externalListEdit,
   legacyRootCompletion, standardCompletionArchive,
   moveAfterComment, moveCases, moveWithDuplicatePeriod, moveWithReference, obsoleteTasks, propertyTasks,
   periodChange, periodWithYamlBlock, readOnlyPeriodCases, renameWithAlias, renameWithoutAliasCases,
@@ -319,6 +319,39 @@ test("архивация галочкой сохраняет дату и воз�
 test("кнопка статистики доступна в текущем списке", async (t) => {
   const { mounts, writes } = await openTasksFixture(t, propertyTasks);
   assert.match(mounts.at(-1).markup, statisticsButton);
+  assert.deepEqual(writes, []);
+});
+
+test("дата показывается под названием выполненной задачи в обоих блоках", async (t) => {
+  const fixture = await createCurrentTasksFixture({ taskNotePath: archiveTaskCase.taskPath });
+  const { controls, mounts, note, ribbonClick, emitModify, writes } = fixture;
+  const { archivedActive, noteWithDate, noteWithInvalidDate, noteWithZeroYear, expectedDate, caption, dateElement } = completionDateDisplay;
+  const markup = () => mounts.at(-1).markup;
+  controls.markdown = standardCompletionArchive[0].checked;
+  await ribbonClick();
+  t.after(() => fixture.activeLeaf.view.onClose());
+  assert.doesNotMatch(markup(), dateElement, "старая галочка без даты");
+
+  controls.taskMarkdown = noteWithDate;
+  for (const { checked } of standardCompletionArchive) {
+    controls.markdown = checked;
+    await emitModify(note);
+    assert.match(markup(), caption);
+  }
+
+  controls.taskMarkdown = noteWithInvalidDate;
+  await emitModify(note);
+  assert.doesNotMatch(markup(), dateElement, "несуществующая календарная дата");
+
+  controls.taskMarkdown = noteWithZeroYear;
+  await emitModify(note);
+  assert.doesNotMatch(markup(), dateElement, "нулевой год недопустим в HTML-дате");
+
+  controls.taskMarkdown = noteWithDate;
+  controls.markdown = archivedActive;
+  await emitModify();
+  assert.equal(mounts.at(-1).element.props.state.document.groups[0].tasks[0].completedAt, expectedDate);
+  assert.doesNotMatch(markup(), dateElement, "активная задача с оставшейся датой");
   assert.deepEqual(writes, []);
 });
 

@@ -3,13 +3,13 @@ import { BUTTON_TYPE, OMIT_FROM_TAB_ORDER } from "../../../../shared/lib/dom";
 import { Icon } from "../../../../shared/ui";
 import type { TasksSnapshot } from "../../model/linked-tasks";
 import { calculateTaskStatistics, type StatisticsProject } from "../../model/task-statistics";
-import { periodText } from "../PeriodControl/format";
+import { periodText } from "../calendar-format";
 import { projectAppearance } from "../project-appearance";
 import { StatisticsPie } from "./StatisticsPie";
 import { StatisticsValues } from "./StatisticsValues";
 import { PERCENT_SCALE, STATISTICS_COPY, STATISTICS_ICONS } from "./constants";
 
-const { heading, back, allTasks, progress, projects: projectsLabel, taken, empty, invalidPeriod, unavailable } = STATISTICS_COPY;
+const { heading, back, allTasks, progress, projects, taken, empty, invalidPeriod, unavailable } = STATISTICS_COPY;
 
 export function TaskStatistics({ document, headingRef, listId, onBack }: {
   document?: TasksSnapshot;
@@ -48,7 +48,7 @@ export function TaskStatistics({ document, headingRef, listId, onBack }: {
           <StatisticsPie {...stats} />
         </section>
         <section className="pfa-stats-card" aria-labelledby={projectsId}>
-          <h3 id={projectsId}>{projectsLabel}</h3>
+          <h3 id={projectsId}>{projects}</h3>
           <p className="pfa-stats-caption">{taken}</p>
           <ul>{stats.projects.map(renderBar)}</ul>
         </section>

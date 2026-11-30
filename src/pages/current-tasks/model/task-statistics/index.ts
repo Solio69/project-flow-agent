@@ -24,10 +24,10 @@ export function calculateTaskStatistics(groups: LinkedTaskGroup[], period?: Task
   const projects = new Map<string | null, ProjectCount>();
   for (const group of groups) {
     if (isTodayGroup(group)) continue;
-    const { title, link, line, notePath, projectEmoji: emoji } = group;
+    const { title, link, line, notePath, projectEmoji } = group;
     const path = notePath ?? link;
     const key = path ?? String(line);
-    if (!projects.has(key)) projects.set(key, { key, title, path, emoji, total: 0, completed: 0 });
+    if (!projects.has(key)) projects.set(key, { key, title, path, emoji: projectEmoji, total: 0, completed: 0 });
   }
   const { key: unknownKey, title: unknownTitle } = UNKNOWN_PROJECT;
   const unknownProject = { key: unknownKey, title: unknownTitle, total: 0, completed: 0 };

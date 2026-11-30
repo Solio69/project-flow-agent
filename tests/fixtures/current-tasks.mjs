@@ -24,8 +24,8 @@ export function appendExternalListEdit(controls) {
 }
 const project = fileURLToPath(new URL("../../", import.meta.url));
 const { viewTitle } = currentTasksExpected;
-const { note: { title: projectTitle, link: projectLink, notePath: projectNotePath } } = projectLinkCase;
-const projectLinks = [projectTitle, projectLink];
+const { note: { title, link, notePath } } = projectLinkCase;
+const projectLinks = [title, link];
 const { second, replacement, blog, blogTask } = completionReviewNotes;
 
 function taskFile(path) {
@@ -66,7 +66,7 @@ export async function createCurrentTasksFixture({ settings = {}, taskNotePath = 
   const replacementNote = taskFile(replacement.path);
   const blogTaskNote = taskFile(blogTask.path);
   const blogNote = { path: blog.path };
-  const projectNote = { path: projectNotePath };
+  const projectNote = { path: notePath };
   const inbox = { path: createTaskCase.inboxPath, children: [] };
   const work = { path: taskFileMove.workFolder, children: [] };
   const originalFolder = { path: taskNotePath.slice(0, taskNotePath.lastIndexOf("/")), children: [] };

@@ -684,6 +684,17 @@
     #pfa-current-demo .pfa-checkbox input:checked + .pfa-checkbox-mark { border-color: Highlight; background: Highlight; color: HighlightText; }
   }
   #pfa-current-demo .pfa-task-label { flex: 1; min-width: 0; }
+  #pfa-current-demo .pfa-done-date {
+    display: inline-block;
+    margin-inline-start: 3px;
+    color: var(--pfa-muted);
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  #pfa-current-demo .pfa-done-date::before {
+    content: "·" / "";
+    margin-inline-end: 5px;
+  }
   #pfa-current-demo .pfa-title {
     display: inline-block;
     max-width: 100%;
@@ -1015,9 +1026,9 @@
     lists: { today: [1, 2], blog: [3, 4], agent: [5, 6], act: [7, 8] },
     tasks: {
       1: { project: "blog", title: "Разложить текст на кадры", done: false },
-      2: { project: "agent", title: "Проверить сборку", done: true },
+      2: { project: "agent", title: "Проверить сборку", done: true, completedAt: "2026-11-29" },
       3: { project: "blog", title: "Уточнить текст", done: false },
-      4: { project: "blog", title: "Собрать черновик", done: true },
+      4: { project: "blog", title: "Собрать черновик", done: true, completedAt: "2026-11-27" },
       5: { project: "agent", title: "Проверить ссылки", done: false },
       6: { project: "agent", title: "Сверить список", done: false },
       7: { project: "act", title: "Согласовать сценарий", done: false },
@@ -1108,6 +1119,11 @@
     const project = projectFor(task.project);
     const today = group === "today";
     const moveLabel = today ? "Вернуть в список проекта" : "Добавить в «Сегодня»";
+    const completedAt = task.done && task.completedAt;
+    const completionDate = completedAt && calendarDate(completedAt);
+    const dateCaption = completionDate && !Number.isNaN(completionDate.getTime())
+      ? shortDate.format(completionDate)
+      : "";
     return `<li class="pfa-row${task.done ? " is-done" : ""}" data-item-group="${group}" data-item-id="${id}"
         style="--pfa-project:var(--pfa-${project.id})">
       ${canReorder ? grip(group, id, task.title) : '<span class="pfa-grip-space" aria-hidden="true"></span>'}
@@ -1125,6 +1141,7 @@
             ${icon("copy")}
           </button>
         </span>
+        ${dateCaption ? `<time class="pfa-done-date" datetime="${html(completedAt)}">${dateCaption}</time>` : ""}
       </div>
       <div class="pfa-row-actions">
         <button type="button" class="pfa-button pfa-circle cursor-interaction"
@@ -1546,13 +1563,13 @@
   }
 
   function duplicateTask(group, id, title) {
-    const task = state.tasks[id];
+    const { project } = state.tasks[id];
     const items = state.lists[group];
     const position = items.indexOf(id);
     if (position < 0) return "Исходная задача больше не в списке";
 
     const copy = state.nextId++;
-    state.tasks[copy] = { ...task, title, done: false };
+    state.tasks[copy] = { project, title, done: false };
     items.splice(position + 1, 0, copy);
     update("Копия задачи создана");
     modal.source = lists.querySelector(`[data-action="menu"][data-id="${copy}"]`) ?? modal.source;
@@ -1731,9 +1748,14 @@
     const group = input.closest(".pfa-row").dataset.itemGroup;
     const previousIndex = activeTaskIds(group).indexOf(id);
     const restoreFocus = document.activeElement === input;
-    state.tasks[id].done = input.checked;
+    const task = state.tasks[id];
+    const { checked: isChecked } = input;
+    task.done = isChecked;
     state.completedOrder = state.completedOrder.filter(taskId => taskId !== id);
-    if (input.checked) state.completedOrder.unshift(id);
+    if (isChecked) {
+      task.completedAt = todayKey();
+      state.completedOrder.unshift(id);
+    } else delete task.completedAt;
     update();
     if (restoreFocus) {
       const active = activeTaskIds(group);

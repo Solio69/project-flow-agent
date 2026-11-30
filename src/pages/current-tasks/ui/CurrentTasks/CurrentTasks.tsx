@@ -197,11 +197,11 @@ export function CurrentTasks({
   function renderDuplicateDialog() {
     if (!duplicateSelection) return;
     const { task, project, ...focus } = duplicateSelection;
-    const { path: projectPath } = project;
+    const { path } = project;
     const createCopy: CreateTask | undefined = onDuplicateTask
       ? ({ title }) => onDuplicateTask({ task, title })
       : undefined;
-    const isTitleTaken = (title: string) => isReady && isDuplicateTitleTaken(state.document.groups, projectPath, title);
+    const isTitleTaken = (title: string) => isReady && isDuplicateTitleTaken(state.document.groups, path, title);
 
     function handleDuplicateClose(taskPath?: string) {
       setDuplicateFocus({ ...focus, taskPath });

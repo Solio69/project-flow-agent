@@ -5,7 +5,7 @@ import { TASK_ID_FIELD } from "../model/current-tasks.constants";
 import { periodDateSchema } from "../model/period-properties";
 import { TASK_COMPLETED_DATE } from "../model/task-completion";
 import { TaskEditError } from "../model/task-edit";
-import { TASK_ID_PATTERN } from "./constants";
+import { TASK_DATE_YEAR_ZERO_PREFIX, TASK_ID_PATTERN } from "./constants";
 
 const taskIdSchema = string().check(regex(TASK_ID_PATTERN));
 
@@ -16,7 +16,9 @@ function taskPropertiesFromMarkdown(markdown: string) {
     const properties: unknown = parseYaml(frontmatter);
     if (!isRecord(properties)) return;
     const { [TASK_ID_FIELD]: id, [TASK_COMPLETED_DATE]: completedAt } = properties;
-    return { id: taskIdSchema.safeParse(id).data, completedAt: periodDateSchema.safeParse(completedAt).data };
+    const { data } = periodDateSchema.safeParse(completedAt);
+    const completionDate = data?.startsWith(TASK_DATE_YEAR_ZERO_PREFIX) ? undefined : data;
+    return { id: taskIdSchema.safeParse(id).data, completedAt: completionDate };
   } catch {
     //TODO: Некорректный YAML не содержит подтверждённого ID задачи.
   }
