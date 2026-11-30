@@ -6,6 +6,18 @@ const draftLink = `${draftFolder}/${draftTitle}`;
 const renamedDraftLink = `${draftFolder}/${renamedDraftTitle}`;
 
 export const taskNoteMarkdown = `---\nid: ${taskId}\n---\n`;
+export const completionArchiveCase = {
+  nestedPath: "Мастерская/work/Подборка/Черновик.md",
+  rootPath: "Черновик.md",
+  body: `${taskNoteMarkdown}\nРабочая подборка\n`,
+  archivedWithoutOrigin: /исходную папку/u,
+  secondArchivedPath: "Мастерская/archive/Вторая задача.md",
+  occupied: /уже есть файл/u,
+  missingArchive: /не найдена папка.*archive/iu,
+  partial: /проверьте ссылку на файл/iu,
+  cleanupFailed: /отметка снята.*очистить свойства/iu,
+  writeFailure: "Синтетический отказ после записи свойств",
+};
 export const archiveTaskCase = {
   folder: "Мастерская/archive",
   taskPath: "Мастерская/archive/Черновик.md",

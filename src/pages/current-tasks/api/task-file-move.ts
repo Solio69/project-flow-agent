@@ -16,10 +16,11 @@ const { occupiedPath } = TASK_CREATE_COPY;
 type FileMovePlan = {
   taskPath: string;
   source: TFile;
-  assertCurrent: (hasMoved?: boolean) => void;
+  assertCurrent: (isSelectedFileChanged?: boolean) => void;
   isListUpdateOnly: boolean;
   isMissingRowAllowed?: boolean;
   restoreOnFailure?: boolean;
+  prepareFile?: () => Promise<() => void>;
   editList: (markdown: string, task: TaskRow) => string;
   failedMessage: string;
   partialError: (taskPath: string) => TaskEditError;
@@ -75,7 +76,7 @@ export async function moveTaskFileAndUpdateList(
   { id, notePath, link: originalLink }: EditableTask,
   {
     taskPath, source, assertCurrent, isListUpdateOnly, isMissingRowAllowed = false, restoreOnFailure = false,
-    editList, failedMessage, partialError,
+    prepareFile, editList, failedMessage, partialError,
   }: FileMovePlan,
 ) {
   const { sourcePath, sourceMarkdown, groups } = snapshot;
@@ -115,15 +116,27 @@ export async function moveTaskFileAndUpdateList(
   const referenceMatchesFile = (link: string) => matchesTaskFile(app, sourcePath, link, file);
   const isAtPath = (path: string) => file.path === path && vault.getFileByPath(path) === file;
   let nextMarkdown = editList(prepared.markdown, prepared.task);
+  let versionBeforeMove = { mtime, size };
 
   try {
+    if (prepareFile) {
+      const assertPreparedFile = await prepareFile();
+      versionBeforeMove = { mtime: file.stat.mtime, size: file.stat.size };
+      if (!isListUpdateOnly && await vault.adapter.exists(taskPath, false)) throw new TaskEditError(occupiedPath);
+      if (await vault.read(source) !== sourceMarkdown) throw new TaskEditError(conflict);
+      assertCurrent(true);
+      assertPreparedFile();
+      const { file: preparedLink } = resolveLink(app, sourcePath, link);
+      if (preparedLink !== file) throw new TaskEditError(taskChanged);
+      if (!isListUpdateOnly && vault.getAbstractFileByPath(taskPath)) throw new TaskEditError(occupiedPath);
+    }
     if (!isListUpdateOnly) await fileManager.renameFile(file, taskPath);
     if (!isAtPath(taskPath)) throw new TaskEditError(failedMessage);
     const { stat: { mtime: movedMtime, size: movedSize } } = file;
     if (await readTaskId(vault, file) !== id) throw new TaskEditError(taskChanged);
 
     const saved = await vault.process(source, (current) => {
-      assertCurrent(!isListUpdateOnly);
+      assertCurrent(!isListUpdateOnly || Boolean(prepareFile));
       const { stat: { mtime: currentMtime, size: currentSize } } = file;
       if (!isAtPath(taskPath) || currentMtime !== movedMtime || currentSize !== movedSize)
         throw new TaskEditError(taskChanged);
@@ -152,7 +165,7 @@ export async function moveTaskFileAndUpdateList(
       const current = await vault.read(source);
       assertCurrentSource(app, source, sourcePath);
       if (current === nextMarkdown && isAtPath(taskPath)) return taskPath;
-      const isFileUnchanged = file.stat.mtime === mtime && file.stat.size === size;
+      const isFileUnchanged = file.stat.mtime === versionBeforeMove.mtime && file.stat.size === versionBeforeMove.size;
       const isOriginalPathFree = !isOccupied && !vault.getAbstractFileByPath(notePath);
       const matchesOriginalRow = (link: string) => {
         const { file: linked } = resolveLink(app, sourcePath, link);

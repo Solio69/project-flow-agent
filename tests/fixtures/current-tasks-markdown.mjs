@@ -1,4 +1,4 @@
-import { createTaskCase, moveFeedback, renameTaskCase, taskFileMove } from "./scaffold-data.mjs";
+import { archiveTaskCase, completionArchiveCase, createTaskCase, moveFeedback, renameTaskCase, taskFileMove } from "./scaffold-data.mjs";
 
 export const legacyPeriodHeading = "**Период планирования**: 23.11.2026 - 29.11.2026";
 
@@ -39,6 +39,32 @@ export const completionCases = [
     checked: `${completionHeader}${projectHeading}\r\n${completionRow("x")}${afterCompletion}` },
 ];
 
+export const completionArchiveRoundTrip = completionCases.map(({ unchecked, checked }, index) => {
+  const originalPath = index === 0 ? completionArchiveCase.nestedPath : renameTaskCase.oldPath;
+  return {
+    originalPath,
+    originalFolder: originalPath.slice(0, originalPath.lastIndexOf("/")).split("/").slice(1).join("/"),
+    unchecked: unchecked.replace(oldLink, originalPath),
+    checked: checked.replace(oldLink, archiveTaskCase.taskPath),
+  };
+});
+
+export const standardCompletionArchive = completionCases.map(({ unchecked, checked }) => ({
+  unchecked,
+  checked: checked.replace(oldLink, archiveTaskCase.taskPath),
+  restored: unchecked.replace(oldLink, renameTaskCase.oldPath),
+}));
+
+const [{ checked: rootTaskChecked, unchecked: rootTaskUnchecked }] = completionCases;
+export const legacyRootCompletion = {
+  before: rootTaskChecked.replace(oldLink, completionArchiveCase.rootPath),
+  after: rootTaskUnchecked.replace(oldLink, completionArchiveCase.rootPath),
+};
+export const completionOriginUpdate = {
+  original: "---\nid: tsk_example\ncompleted_at: 2026-11-28\ncompletion_origin: project inbox\n---\n",
+  updated: "---\nid: tsk_example\ncompleted_at: 2026-11-28\ncompletion_origin: work\n---\n",
+};
+
 const periodBody = completionCases[0].unchecked.slice(completionHeader.length);
 const periodHeader = (start, end) =>
   `\uFEFF---\r\nperiod_start: ${start}# начало\r\nperiod_end:${end}\r\nnote: 'Текст [ ]'\r\n---\r\n`;
@@ -51,7 +77,7 @@ export const periodChange = {
   crossYearSaved: `${periodHeader("'2026-11-01' ", " 2027-01-31")}${periodBody}`,
   crossYearLabel: /01\.11\.2026 — 31\.01\.2027/,
   empty: `${periodHeader("", "")}${periodBody}`,
-  checked: `${periodHeader("", "")}${completionCases[0].checked.slice(completionHeader.length)}`,
+  checked: `${periodHeader("", "")}${standardCompletionArchive[0].checked.slice(completionHeader.length)}`,
   invalid: { start: "2026-02-29", end: "2026-03-01" },
   reversed: { start: "2026-12-01", end: "2026-11-30" },
 };
@@ -107,7 +133,7 @@ const completionList = `${completionHeader}${projectHeading}\r\n`;
 
 export const completionBeforeBrokenHeading = {
   unchecked: `${completionList}${completionRow(" ")}${brokenNextHeading}${afterCompletion}`,
-  checked: `${completionList}${completionRow("x")}${brokenNextHeading}${afterCompletion}`,
+  checked: `${completionList}${completionRow("x").replace(oldLink, archiveTaskCase.taskPath)}${brokenNextHeading}${afterCompletion}`,
 };
 export const completionWithTwoTasks = `${completionList}${completionRow(" ")}\r\n- [ ] [[Вторая задача]]`;
 const secondCompletionRow = (mark) => `- [${mark}] [[Вторая задача]]`;
@@ -115,14 +141,14 @@ const previouslyCompleted = "- [x] [[Готовая задача]]";
 const remainingActive = "- [ ] [[Другая активная задача]]";
 const taskAnnotation = "\r\n<!-- Пояснение к предыдущей задаче -->\r\n";
 export const completionAcrossAnnotation = `${completionList}${completionRow(" ")}${taskAnnotation}${secondCompletionRow(" ")}`;
-export const completionAlongsideAnnotation = `${completionList}${completionRow(" ")}${taskAnnotation}${secondCompletionRow("x")}`;
+export const completionAlongsideAnnotation = `${completionList}${completionRow(" ")}${taskAnnotation}${secondCompletionRow("x").replace("Вторая задача", completionArchiveCase.secondArchivedPath)}`;
 export const completedBeforeAnnotation = `${completionList}${completionRow("x")}\r\n${secondCompletionRow("x")}${taskAnnotation}${previouslyCompleted}`;
 export const completionWithOneActiveTask = `${completionList}${completionRow(" ")}\r\n${previouslyCompleted}`;
 const completionOrderStates = [
   [completionRow(" "), previouslyCompleted, secondCompletionRow(" "), remainingActive],
-  [secondCompletionRow(" "), remainingActive, completionRow("x"), previouslyCompleted],
-  [remainingActive, secondCompletionRow("x"), completionRow("x"), previouslyCompleted],
-  [remainingActive, secondCompletionRow(" "), completionRow("x"), previouslyCompleted],
+  [secondCompletionRow(" "), remainingActive, completionRow("x").replace(oldLink, archiveTaskCase.taskPath), previouslyCompleted],
+  [remainingActive, secondCompletionRow("x").replace("Вторая задача", completionArchiveCase.secondArchivedPath), completionRow("x").replace(oldLink, archiveTaskCase.taskPath), previouslyCompleted],
+  [remainingActive, secondCompletionRow(" ").replace("Вторая задача", taskFileMove.inboxPath), completionRow("x").replace(oldLink, archiveTaskCase.taskPath), previouslyCompleted],
 ];
 export const completionOrderCases = [todayHeading, projectHeading].map((heading) =>
   completionOrderStates.map((rows) => `${completionHeader}${heading}\r\n${rows.join("\r\n")}${afterCompletion}`),

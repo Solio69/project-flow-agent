@@ -105,7 +105,7 @@ Follow this execution flow:
 8. Output a final summary to the user with:
    - New version and bump rationale.
    - Any files flagged for manual follow-up.
-   - Suggested commit message (e.g., `docs: amend constitution to vX.Y.Z (principle additions + governance update)`).
+   - Suggested commit message using the project's Git naming rule.
 
 Formatting & Style Requirements:
 

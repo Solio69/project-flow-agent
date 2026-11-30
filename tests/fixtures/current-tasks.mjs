@@ -32,7 +32,13 @@ function taskFile(path) {
   return { path, stat: { mtime: 0, size: taskNoteMarkdown.length } };
 }
 
-export async function createCurrentTasksFixture({ settings = {} } = {}) {
+function parseTaskFrontmatter(text) {
+  const pairs = [...text.matchAll(/^(\w+): (.*)$/gm)].map(([, key, value]) =>
+    [key, value.startsWith('"') ? JSON.parse(value) : value]);
+  return Object.fromEntries(pairs);
+}
+
+export async function createCurrentTasksFixture({ settings = {}, taskNotePath = renameTaskCase.oldPath } = {}) {
   const { outputFiles: [bundle] } = await build({
     absWorkingDir: project,
     entryPoints: ["src/main.ts"],
@@ -54,7 +60,7 @@ export async function createCurrentTasksFixture({ settings = {} } = {}) {
   const createdNotes = new Map();
   const source = taskFile(sourceNotePaths.legacy);
   const renamedSource = taskFile(sourceNotePaths.renamed);
-  const note = taskFile(renameTaskCase.oldPath);
+  const note = taskFile(taskNotePath);
   const taskAttachment = taskFile(notePathCopy.attachment);
   const secondNote = taskFile(second.path);
   const replacementNote = taskFile(replacement.path);
@@ -63,6 +69,7 @@ export async function createCurrentTasksFixture({ settings = {} } = {}) {
   const projectNote = { path: projectNotePath };
   const inbox = { path: createTaskCase.inboxPath, children: [] };
   const work = { path: taskFileMove.workFolder, children: [] };
+  const originalFolder = { path: taskNotePath.slice(0, taskNotePath.lastIndexOf("/")), children: [] };
   const blogWork = { path: taskFileMove.blogWorkFolder, children: [] };
   const archive = { path: archiveTaskCase.folder, children: [] };
   const blogInbox = { path: transferTaskCase.inboxPath, children: [] };
@@ -79,6 +86,7 @@ export async function createCurrentTasksFixture({ settings = {} } = {}) {
     shortLinkDestination: note,
     projectLinkDestination: projectNote,
     beforeReadSource: undefined,
+    afterReadTask: undefined,
     beforeCheckPath: undefined,
     beforeProcess: undefined,
     unindexedPaths: [],
@@ -88,6 +96,8 @@ export async function createCurrentTasksFixture({ settings = {} } = {}) {
     renameLinkFailure: false,
     updateLinksAfterRename: true,
     beforeRenameLinks: undefined,
+    frontmatterFailure: false,
+    afterFrontmatter: undefined,
   };
   const noteReaders = new Map([
     [note, () => controls.taskMarkdown],
@@ -213,7 +223,9 @@ export async function createCurrentTasksFixture({ settings = {} } = {}) {
       if (path === archive.path) return controls.archiveAvailable ? archive : null;
       if (path === work.path) return controls.workAvailable ? work : null;
       if (path === blogWork.path) return blogWork;
-      return path === inbox.path ? inbox : path === blogInbox.path ? blogInbox : null;
+      if (path === inbox.path) return inbox;
+      if (path === blogInbox.path) return blogInbox;
+      return path === originalFolder.path ? originalFolder : null;
     },
     getAbstractFileByPath(path) {
       return this.getFileByPath(path) ?? this.getFolderByPath(path);
@@ -238,7 +250,9 @@ export async function createCurrentTasksFixture({ settings = {} } = {}) {
     },
     async read(file) {
       if (file === source || file === renamedSource) await controls.beforeReadSource?.();
-      return createdNotes.get(file.path)?.markdown ?? readTaskNote(file) ?? controls.markdown;
+      const markdown = createdNotes.get(file.path)?.markdown ?? readTaskNote(file) ?? controls.markdown;
+      if (file === note) await controls.afterReadTask?.();
+      return markdown;
     },
     async process(file, update) {
       assert.ok(file === source || file === renamedSource);
@@ -286,7 +300,7 @@ export async function createCurrentTasksFixture({ settings = {} } = {}) {
               : { path: link.slice(0, fragmentStart), subpath: link.slice(fragmentStart) };
           },
           getFrontMatterInfo: (text) => ({ exists: true, frontmatter: text.split("---")[1] }),
-          parseYaml: (text) => ({ id: text.match(/^id: (.+)$/m)?.[1] }),
+          parseYaml: parseTaskFrontmatter,
         };
       }
       if (name === "react-dom/client") {
@@ -323,13 +337,38 @@ export async function createCurrentTasksFixture({ settings = {} } = {}) {
     },
   };
   const fileManager = {
+    async processFrontMatter(file, update) {
+      if (controls.frontmatterFailure) throw new Error("Properties rejected");
+      const entry = createdNotes.get(file.path);
+      const markdown = entry?.markdown ?? readTaskNote(file);
+      const [, frontmatter, body] = /^---\n([\s\S]*?)\n---([\s\S]*)$/u.exec(markdown);
+      const properties = parseTaskFrontmatter(frontmatter);
+      update(properties);
+      const nextProperties = Object.entries(properties).map(([key, value]) => `${key}: ${value}`).join("\n");
+      const next = `---\n${nextProperties}\n---${body}`;
+      if (entry) entry.markdown = next;
+      else if (file === note) controls.taskMarkdown = next;
+      else if (file === secondNote) controls.secondTaskMarkdown = next;
+      else throw new Error("Unexpected task file");
+      if (next === markdown) return;
+      file.stat.mtime++;
+      file.stat.size = next.length;
+      emit("modify", file);
+      await controls.afterFrontmatter?.();
+    },
     async renameFile(file, path) {
       if (controls.renameFailure) throw new Error("Filesystem rejected rename");
       assert.equal(vault.getAbstractFileByPath(path), null);
       const { path: previous } = file;
-      relatedNotes.delete(previous);
+      const entry = createdNotes.get(previous);
+      if (entry) {
+        createdNotes.delete(previous);
+        createdNotes.set(path, entry);
+      } else {
+        relatedNotes.delete(previous);
+        relatedNotes.set(path, file);
+      }
       file.path = path;
-      relatedNotes.set(path, file);
       renames.push(path);
       emit("rename", file, previous);
       await controls.beforeRenameLinks?.();
