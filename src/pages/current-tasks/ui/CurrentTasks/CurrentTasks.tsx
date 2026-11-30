@@ -1,7 +1,8 @@
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ALERT_ROLE, OMIT_FROM_TAB_ORDER } from "../../../../shared/lib/dom";
+import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { ALERT_ROLE, FOCUS_WITHOUT_SCROLL, OMIT_FROM_TAB_ORDER } from "../../../../shared/lib/dom";
 import { CreateTaskDialog, type CreateTaskProject, type RequestCreateTask, type RequestDuplicateTask } from "../dialogs/CreateTaskDialog";
 import { TasksList } from "../TasksList";
+import { TaskStatistics } from "../TaskStatistics";
 import { BackToTop } from "../BackToTop";
 import { NoteLink, type OpenNote } from "../NoteLink";
 import { RenameTaskDialog, type RenameSelection, type RequestRenameTask } from "../dialogs/RenameTaskDialog";
@@ -27,6 +28,7 @@ type CreateFocus = { control: HTMLButtonElement; taskPath?: string };
 type TaskControlFocus = { control: HTMLButtonElement; panel: Element | null };
 type DuplicateDialogState = DuplicateSelection & TaskControlFocus;
 type TaskActionFocus = TaskControlFocus & { isArchived?: boolean };
+const SCROLL_TOP = 0;
 
 function getTaskActionFocus(control: HTMLButtonElement): TaskControlFocus {
   return { control, panel: control.closest(TASK_PANEL_SELECTOR) };
@@ -49,12 +51,16 @@ function focusCreatedTask(control: HTMLButtonElement, path: string, selector?: s
 export function CurrentTasks({
   title, state, preferences: { get, subscribe, setCompletedVisible, setProjectsCollapsed }, scrollContainer, onChangePeriod,
   onOpenNote, onOpenSource, onSetCompleted, onMoveTask, onReorderTask, onCreateTask, onRenameTask, onTransferTask, onArchiveTask,
-  onCopyTaskPath, onDuplicateTask,
+  onCopyTaskPath, onDuplicateTask, isStatisticsOpen, statisticsReturnScroll, onOpenStatistics, onBackFromStatistics,
 }: {
   title: string;
   state: CurrentTasksState;
   preferences: ViewPreferences;
   scrollContainer: HTMLElement;
+  isStatisticsOpen: boolean;
+  statisticsReturnScroll?: number;
+  onOpenStatistics: () => void;
+  onBackFromStatistics: () => void;
   onOpenNote: OpenNote;
   onOpenSource: () => Promise<void>;
   onChangePeriod?: ChangePeriod;
@@ -78,6 +84,11 @@ export function CurrentTasks({
   const taskActionFocus = useRef<TaskActionFocus | null>(null);
   const [transferSelection, setTransferSelection] = useState<TransferSelection>();
   const [lastTransfer, setLastTransfer] = useState<TransferReceipt>();
+  const wasStatisticsOpen = useRef(false);
+  const statisticsButton = useRef<HTMLButtonElement>(null);
+  const statisticsHeading = useRef<HTMLHeadingElement>(null);
+  const statisticsId = useId();
+  const listId = useId();
   const transferFocus = useRef<TaskActionFocus | null>(null);
   const screen = useRef<HTMLElement>(null);
   const pageHeading = useRef<HTMLHeadingElement>(null);
@@ -85,6 +96,19 @@ export function CurrentTasks({
   const isReady = isKindReady(state);
   const sourcePath = isReady ? state.document.sourcePath : undefined;
   const sourceNote = { title, link: sourcePath, notePath: sourcePath };
+  const hiddenListScrollTop = isStatisticsOpen ? statisticsReturnScroll : undefined;
+  useLayoutEffect(() => {
+    const isReturningToList = wasStatisticsOpen.current && !isStatisticsOpen;
+    wasStatisticsOpen.current = isStatisticsOpen;
+    if (isStatisticsOpen) {
+      scrollContainer.scrollTop = SCROLL_TOP;
+      focusTaskElement(statisticsHeading.current, FOCUS_WITHOUT_SCROLL);
+    } else if (isReturningToList) {
+      if (statisticsReturnScroll !== undefined) scrollContainer.scrollTop = statisticsReturnScroll;
+      if (!focusTaskControl(statisticsButton.current, FOCUS_WITHOUT_SCROLL))
+        focusTaskElement(pageHeading.current, FOCUS_WITHOUT_SCROLL);
+    }
+  }, [isStatisticsOpen, scrollContainer, statisticsReturnScroll]);
   const requestCreateTask: RequestCreateTask | undefined = onCreateTask
     ? (project, control) => {
       createFocus.current = { control };
@@ -173,11 +197,11 @@ export function CurrentTasks({
   function renderDuplicateDialog() {
     if (!duplicateSelection) return;
     const { task, project, ...focus } = duplicateSelection;
-    const { path: projectPath } = project;
+    const { path } = project;
     const createCopy: CreateTask | undefined = onDuplicateTask
       ? ({ title }) => onDuplicateTask({ task, title })
       : undefined;
-    const isTitleTaken = (title: string) => isReady && isDuplicateTitleTaken(state.document.groups, projectPath, title);
+    const isTitleTaken = (title: string) => isReady && isDuplicateTitleTaken(state.document.groups, path, title);
 
     function handleDuplicateClose(taskPath?: string) {
       setDuplicateFocus({ ...focus, taskPath });
@@ -228,6 +252,9 @@ export function CurrentTasks({
           onRequestDuplicateTask={requestDuplicateTask}
           onCopyTaskPath={onCopyTaskPath}
           lastTransfer={lastTransfer}
+          onOpenStatistics={onOpenStatistics}
+          statisticsId={statisticsId}
+          statisticsButton={statisticsButton}
         />
       );
     }
@@ -240,13 +267,32 @@ export function CurrentTasks({
 
   return (
     <section className="pfa-current-tasks" ref={screen}>
-      <header className="pfa-page-heading">
-        <h2 ref={pageHeading} tabIndex={OMIT_FROM_TAB_ORDER}>
-          <NoteLink note={sourceNote} onOpenNote={onOpenSource} />
-        </h2>
-      </header>
-      {renderContent()}
-      {isReady && <BackToTop container={scrollContainer} heading={pageHeading} page={screen} panels={panels} />}
+      <div id={listId} hidden={isStatisticsOpen}>
+        <header className="pfa-page-heading">
+          <h2 ref={pageHeading} tabIndex={OMIT_FROM_TAB_ORDER}>
+            <NoteLink note={sourceNote} onOpenNote={onOpenSource} />
+          </h2>
+        </header>
+        {renderContent()}
+        <BackToTop
+          container={scrollContainer}
+          heading={pageHeading}
+          page={screen}
+          panels={panels}
+          isListVisible={isReady && !isStatisticsOpen}
+          hiddenListScrollTop={hiddenListScrollTop}
+        />
+      </div>
+      <div id={statisticsId} hidden={!isStatisticsOpen}>
+        {isStatisticsOpen && (
+          <TaskStatistics
+            document={isReady ? state.document : undefined}
+            headingRef={statisticsHeading}
+            listId={listId}
+            onBack={onBackFromStatistics}
+          />
+        )}
+      </div>
       {createProject && (
         <CreateTaskDialog project={createProject} createTask={onCreateTask} onClose={closeCreateDialog} />
       )}

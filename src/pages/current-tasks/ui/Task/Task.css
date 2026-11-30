@@ -109,6 +109,28 @@
   overflow-wrap: anywhere;
 }
 
+.pfa-current-tasks .pfa-done-date {
+  display: inline-block;
+  margin-inline-start: 3px;
+  color: var(--pfa-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.pfa-current-tasks .pfa-done-date::before {
+  content: "·" / "";
+  margin-inline-end: 5px;
+}
+
+.pfa-current-tasks .pfa-done-date-prefix {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .pfa-current-tasks button.pfa-task-copy {
   display: inline-grid;
   place-items: center;

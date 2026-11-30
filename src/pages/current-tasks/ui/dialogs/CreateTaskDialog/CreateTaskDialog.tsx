@@ -17,10 +17,10 @@ export function CreateTaskDialog({ project, createTask, duplicate, onClose }: {
   duplicate?: { initialTitle: string; isTitleTaken: (title: string) => boolean };
   onClose: (taskPath?: string) => void;
 }) {
-  const { path: projectPath } = project;
+  const { path } = project;
   const [pending, setPending] = useState<CreatedTaskReceipt>();
   const save = createTask ? async (title: string) => {
-    const result = await createTask({ title, projectPath, pending });
+    const result = await createTask({ title, projectPath: path, pending });
     if (!result.ok) {
       const { pending: receipt } = result;
       setPending(receipt);

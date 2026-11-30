@@ -1,6 +1,10 @@
 import { CURRENT_TASKS_FILENAME } from "../model/current-tasks.constants";
 
+export const STATISTICS_SCREEN = "statistics";
+
 export const ERROR_COPY = {
+  statisticsNavigationFailed: "Не удалось переключить экран статистики.",
+  statisticsNavigationLog: "Project Flow Agent: переход между текущими задачами и статистикой",
   copyPathLog: "Project Flow Agent: копирование пути к заметке",
   duplicateLog: "Project Flow Agent: дублирование задачи",
   periodLog: "Project Flow Agent: изменение дат периода",

@@ -48,7 +48,7 @@ export function readPeriodProperties(lines: readonly string[], diagnostics: Acti
   const end = lines.findIndex((line, index) => index > 0 && isFrontmatterDelimiter(line));
   if (end === -1) {
     diagnostics.push({ line: 1, message: unclosedFrontmatter });
-    return { fields, bodyStart: 1, hasDuplicatePeriodFields };
+    return { fields, bodyStart: 1, hasDuplicatePeriodFields, hasUnclosedFrontmatter: true };
   }
 
   let previousPeriodField: PeriodProperty | undefined;

@@ -3,6 +3,7 @@ import { BUTTON_TYPE, CHECKBOX_TYPE, OMIT_FROM_TAB_ORDER, TRUE_STRING } from "..
 import { LABEL_COLON, LABEL_SEPARATOR, SPACE } from "../../../../shared/lib";
 import { ActionButton, Icon } from "../../../../shared/ui";
 import { NoteLink, type OpenNote } from "../NoteLink";
+import { dayMonthText } from "../calendar-format";
 import { ProjectIcon } from "../ProjectIcon";
 import { TaskActionsMenu } from "../TaskActionsMenu";
 import type { LinkedTask } from "../../model/linked-tasks";
@@ -13,7 +14,7 @@ import { COPY, ICONS, REORDER_KEY_SHORTCUTS, WORD_JOINER } from "./constants";
 
 const { checkbox, moveToToday, returnToProject, actions, reorder, reorderHint } = COPY;
 const { check, grip, up, down } = ICONS;
-const { action: copyPath } = NOTE_PATH_COPY;
+const { action } = NOTE_PATH_COPY;
 
 export type TaskFromButton = (task: EditableTask, control: HTMLButtonElement) => void;
 
@@ -35,7 +36,7 @@ export function Task({
   onReorderByKey?: KeyboardEventHandler<HTMLButtonElement>;
   onTaskMarked: (control: HTMLInputElement) => void;
 }) {
-  const { completed: isCompleted, project, projectEmoji, title, notePath, line } = task;
+  const { completed: isCompleted, completedAt, project, projectEmoji, title, notePath, line } = task;
   const editableTask = isEditableTask(task) ? task : undefined;
   const isCompletionEnabled = Boolean(editableTask && onSetCompleted);
   const isGripRendered = isGripVisible && Boolean(editableTask);
@@ -56,7 +57,8 @@ export function Task({
   const transfer = bindAction(onTransferTask);
   const archive = bindAction(onArchiveTask);
   const isCopyAvailable = Boolean(onCopyTaskPath && isTaskNotePath(notePath));
-  const copyLabel = `${copyPath}${LABEL_SEPARATOR}${title}`;
+  const copyLabel = `${action}${LABEL_SEPARATOR}${title}`;
+  const completionDate = isCompleted && completedAt ? dayMonthText(completedAt) : undefined;
 
   function copyNotePath({ currentTarget }: MouseEvent<HTMLButtonElement>) {
     const { ownerDocument: { defaultView } } = currentTarget;
@@ -132,6 +134,12 @@ export function Task({
           <NoteLink note={task} onOpenNote={onOpenNote} draggable={isTitleDraggable} />
         </span>
         {isCopyAvailable && renderCopyPathButton()}
+        {completionDate && (
+          <>
+            <span className="pfa-done-date-prefix">{checkbox}{SPACE}</span>
+            <time className="pfa-done-date" dateTime={completedAt}>{completionDate}</time>
+          </>
+        )}
       </span>
       <div className="pfa-task-actions">
         <ActionButton label={moveLabel} icon={moveIcon} data-task-path={notePath} onClick={move} />

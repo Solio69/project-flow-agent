@@ -1,21 +1,39 @@
 import type { App, TFile } from "obsidian";
 import { resolveLink } from "../../../shared/api/obsidian";
+import { isString } from "../../../shared/lib";
+import { VAULT_PATH_SEPARATOR, vaultParentPath } from "../../../shared/lib/note-path";
 import type { LinkedTaskGroup, TasksSnapshot } from "../model/linked-tasks";
 import { projectFolder } from "../model/project-folder";
-import { updateCompletionMark } from "../model/task-completion";
+import { PROJECT_ARCHIVE } from "../model/task-archive";
+import { INVALID_COMPLETION_ORIGIN_SEGMENT, TASK_COMPLETION_COPY, updateCompletionMark } from "../model/task-completion";
 import { PROJECT_INBOX, TASK_CREATE_COPY } from "../model/task-create";
 import { TASK_EDIT_COPY, TaskEditError, type EditableTask } from "../model/task-edit";
 import { isTodayGroup } from "../model/task-group";
 import { moveTaskRow, PROJECT_WORK, TASK_MOVE_COPY } from "../model/task-move";
+import { localToday } from "../model/task-period";
 import { reorderTaskRow } from "../model/task-reorder";
 import { assertCurrentSource, requireSource } from "./source-note";
 import { resolveProjectFolder } from "./resolve-project-folder";
 import { moveTaskFileAndUpdateList, taskFilePathIn } from "./task-file-move";
-import { readTaskId } from "./task-note-id";
+import { prepareCompletionProperties, readCompletionProperties, writeCompletionProperties } from "./task-completion-properties";
+import { readTaskId, verifyTaskNote } from "./task-note-id";
 
 const { conflict, taskChanged, duplicateTask } = TASK_EDIT_COPY;
 const { activeTaskRequired, projectSection, todaySection, workMissing, failed, partial } = TASK_MOVE_COPY;
 const { inboxMissing } = TASK_CREATE_COPY;
+const {
+  projectMissing: completionProjectMissing, originMissing, folderMissing, failed: completionFailed,
+  partial: completionPartial, cleanupFailed, rollbackFailed,
+} = TASK_COMPLETION_COPY;
+
+function completionOrigin(origin: unknown) {
+  if (!isString(origin)) throw new TaskEditError(originMissing);
+  if (!origin) return origin;
+  const parts = origin.split(VAULT_PATH_SEPARATOR);
+  const isInvalidPath = parts.some((part) => !part || INVALID_COMPLETION_ORIGIN_SEGMENT.test(part));
+  if (isInvalidPath || parts[0].toLowerCase() === PROJECT_ARCHIVE) throw new TaskEditError(originMissing);
+  return origin;
+}
 
 export async function setTaskCompletion(
   app: App,
@@ -23,7 +41,75 @@ export async function setTaskCompletion(
   task: EditableTask,
   completed: boolean,
 ) {
-  await writeTaskEdit(app, snapshot, task, (markdown) => updateCompletionMark(markdown, task, completed));
+  if (task.completed === completed) return;
+  const { vault } = app;
+  const { id, notePath } = task;
+  const { sourcePath } = snapshot;
+  const date = completed ? localToday() : undefined;
+  const project = projectFolder(notePath, sourcePath);
+  const currentFolder = vaultParentPath(notePath);
+  const sourceFolder = vaultParentPath(sourcePath);
+  const projectPath = sourceFolder && project ? `${sourceFolder}${VAULT_PATH_SEPARATOR}${project}` : project;
+  const archive = projectPath && `${projectPath}${VAULT_PATH_SEPARATOR}${PROJECT_ARCHIVE}`;
+  const isArchived = archive && currentFolder
+    ? currentFolder === archive || currentFolder.startsWith(`${archive}${VAULT_PATH_SEPARATOR}`)
+    : false;
+  const { file, assertUnchanged } = await verifyTaskNote(vault, notePath, id, taskChanged);
+  const properties = await readCompletionProperties(app, file);
+  assertUnchanged();
+  let taskPath = notePath;
+
+  if (!completed && !isArchived) {
+    await writeTaskEdit(app, snapshot, task, (markdown) => updateCompletionMark(markdown, task, false), assertUnchanged);
+  } else {
+    if (!projectPath || !archive || !currentFolder) throw new TaskEditError(completionProjectMissing);
+    const origin = isArchived
+      ? completionOrigin(properties.origin)
+      : currentFolder.slice(projectPath.length + VAULT_PATH_SEPARATOR.length);
+    const originFolder = origin ? `${projectPath}${VAULT_PATH_SEPARATOR}${origin}` : projectPath;
+    const target = completed ? archive : originFolder;
+    const targetFolder = vault.getFolderByPath(target);
+    if (!targetFolder) throw new TaskEditError(folderMissing(target));
+    const source = requireSource(app, sourcePath);
+    taskPath = taskFilePathIn(target, notePath);
+    const assertTaskEdit = await prepareTaskEdit(app, snapshot, task, true);
+    const propertyUpdate = date
+      ? prepareCompletionProperties(app, file, notePath, id, properties, { date, origin })
+      : undefined;
+    try {
+      await moveTaskFileAndUpdateList(app, snapshot, task, {
+        taskPath,
+        source,
+        isListUpdateOnly: taskPath === notePath,
+        restoreOnFailure: true,
+        prepareFile: propertyUpdate?.write,
+        assertCurrent: (isSelectedFileChanged) => {
+          assertCurrentSource(app, source, sourcePath);
+          if (vault.getFolderByPath(target) !== targetFolder) throw new TaskEditError(folderMissing(target));
+          if (!isSelectedFileChanged) assertUnchanged();
+          assertTaskEdit(isSelectedFileChanged);
+        },
+        editList: (markdown, row) => updateCompletionMark(markdown, row, completed),
+        failedMessage: completionFailed,
+        partialError: (path) => new TaskEditError(completionPartial(path)),
+      });
+    } catch (error) {
+      if (!isArchived && propertyUpdate) {
+        try {
+          await propertyUpdate.restoreAtOriginalPath();
+        } catch {
+          throw new TaskEditError(rollbackFailed(file.path));
+        }
+      }
+      throw error;
+    }
+  }
+  if (completed) return;
+  try {
+    await writeCompletionProperties(app, file, taskPath, id, properties);
+  } catch {
+    throw new TaskEditError(cleanupFailed(taskPath));
+  }
 }
 
 export async function reorderCurrentTask(app: App, snapshot: TasksSnapshot, task: EditableTask, destinationLine: number) {
@@ -124,6 +210,7 @@ async function writeTaskEdit(
   snapshot: TasksSnapshot,
   task: EditableTask,
   edit: (markdown: string) => string,
+  assertExpectedFile?: () => void,
 ) {
   const { vault } = app;
   const { sourcePath, sourceMarkdown } = snapshot;
@@ -132,6 +219,7 @@ async function writeTaskEdit(
   const assertTaskEdit = await prepareTaskEdit(app, snapshot, task);
   const saved = await vault.process(source, (current) => {
     assertCurrentSource(app, source, sourcePath);
+    assertExpectedFile?.();
     assertTaskEdit();
     if (current === nextMarkdown) return current;
     if (current !== sourceMarkdown) throw new TaskEditError(conflict);

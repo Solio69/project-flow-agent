@@ -9,12 +9,12 @@ import {
 } from "../../model/task-period";
 import type { TaskPeriod } from "../../model/types";
 import { COPY, ICONS } from "./constants";
-import { periodText } from "./format";
+import { periodText } from "../calendar-format";
 import { PeriodCalendar } from "./PeriodCalendar";
 
 const { period: periodLabel, noPeriod, choose, clear } = COPY;
 const { failed } = PERIOD_WRITE_COPY;
-const { calendar: calendarIcon } = ICONS;
+const { calendar } = ICONS;
 const { escape } = KEYBOARD_KEY;
 type Draft = {
   selection: DateSelection;
@@ -152,7 +152,7 @@ export function PeriodControl({ period, isPeriodEditable, onChangePeriod, period
     return (
       <div className="pfa-period-control">
         <p className="pfa-period" aria-label={label}>
-          <Icon name={calendarIcon} />
+          <Icon name={calendar} />
           {text}
         </p>
         {error}
@@ -174,7 +174,7 @@ export function PeriodControl({ period, isPeriodEditable, onChangePeriod, period
           aria-disabled={isDisabled}
           onClick={toggle}
         >
-          <Icon name={calendarIcon} />
+          <Icon name={calendar} />
           <span className="pfa-period-text">{text}</span>
         </button>
         {period && (
