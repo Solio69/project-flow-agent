@@ -20,7 +20,7 @@ import type { RequestTransferTask } from "../dialogs/TaskTransferDialog";
 import { Task, type TaskFromButton } from "../Task";
 import { LIST_KEY_SEPARATOR } from "../../model/current-tasks.constants";
 import type { LinkedTask, LinkedTaskGroup } from "../../model/linked-tasks";
-import { projectAppearance } from "./project-appearance";
+import { projectAppearance } from "../project-appearance";
 import {
   partitionTasksByCompletion,
   type SetCompleted,

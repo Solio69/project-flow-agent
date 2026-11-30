@@ -93,6 +93,9 @@ export function TasksList({
   onRequestDuplicateTask,
   onCopyTaskPath,
   lastTransfer,
+  onOpenStatistics,
+  statisticsId,
+  statisticsButton,
 }: {
   document: TasksSnapshot;
   panelsRef: RefObject<HTMLDivElement | null>;
@@ -112,6 +115,9 @@ export function TasksList({
   onRequestDuplicateTask?: RequestDuplicateTask;
   onCopyTaskPath?: CopyTaskPath;
   lastTransfer?: TransferReceipt;
+  onOpenStatistics: () => void;
+  statisticsId: string;
+  statisticsButton: RefObject<HTMLButtonElement | null>;
 }) {
   const { period, isPeriodEditable, groups, diagnostics } = document;
   const completedToggleRef = useRef<HTMLButtonElement>(null);
@@ -213,6 +219,9 @@ export function TasksList({
         completedToggleRef={completedToggleRef}
         isAnyProjectExpanded={isAnyProjectExpanded}
         onToggleProjects={toggleProjects}
+        onOpenStatistics={onOpenStatistics}
+        statisticsId={statisticsId}
+        statisticsButton={statisticsButton}
       />
       {isDiagnosticListVisible && renderDiagnostics()}
       <div className="pfa-task-panels" ref={panelsRef}>

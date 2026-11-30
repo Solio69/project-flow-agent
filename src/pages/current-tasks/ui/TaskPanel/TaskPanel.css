@@ -1,17 +1,10 @@
 .pfa-current-tasks .pfa-task-panel {
   --pfa-panel-inset: 12px;
-  --pfa-panel-color: color-mix(in srgb, var(--pfa-neutral) 22%, var(--pfa-surface));
   min-inline-size: 0;
   border: 1px solid var(--pfa-border);
   border-radius: 14px;
   background: var(--pfa-task-surface);
 }
-
-.pfa-current-tasks [data-project-tone="blog"] { --pfa-panel-color: var(--pfa-blog); }
-.pfa-current-tasks [data-project-tone="agent"] { --pfa-panel-color: var(--pfa-agent); }
-.pfa-current-tasks [data-project-tone="act"] { --pfa-panel-color: var(--pfa-act); }
-.pfa-current-tasks [data-project-tone="harness"] { --pfa-panel-color: var(--pfa-harness); }
-.pfa-current-tasks [data-project-tone="automation"] { --pfa-panel-color: var(--pfa-automation); }
 
 .pfa-current-tasks [data-section="today"] {
   --pfa-panel-color: var(--pfa-remaining);

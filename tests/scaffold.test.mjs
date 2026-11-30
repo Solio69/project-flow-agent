@@ -23,13 +23,13 @@ import {
   periodChange, periodWithYamlBlock, readOnlyPeriodCases, renameWithAlias, renameWithoutAliasCases,
   reorderCases, reorderInsideEdgeText, reorderedBlogPanels, reorderWithEdgeText, repeatedBlogPanels,
   taskWithTitlePrefix, transferTaskCases,
-  archiveTaskCases, transferWithAmbiguousToday, transferWithShortLink,
+  archiveTaskCases, lateCompletionDateUpdate, transferWithAmbiguousToday, transferWithShortLink,
 } from "./fixtures/current-tasks-markdown.mjs";
 import {
   createTaskCase,
   aliasedBlogExpected, collapsedProjectSettings, completedVisibilityCases, completionArchiveCase, completionFeedback, currentTasksExpected, differentTaskNoteMarkdown, iconizeFixture,
   moveFeedback, moveProjectConflict, notePathCopy, projectLinkCase, reorderTasks, repeatedProjectPanels, sourceNotePaths, taskCheckboxLabel, taskCompletionOrder, taskGripWithIcon, taskNoteMarkdown, tasksDesign,
-  activeTaskOrder, archiveTaskCase, existingPluginSettings, renameTaskCase, taskFileMove, taskTitleBoundary, transferTaskCase, visiblePluginSettings, visibleTaskOrderBeforeWrite, watchFixture,
+  activeTaskOrder, archiveTaskCase, existingPluginSettings, renameTaskCase, statisticsButton, taskFileMove, taskTitleBoundary, transferTaskCase, visiblePluginSettings, visibleTaskOrderBeforeWrite, watchFixture,
 } from "./fixtures/scaffold-data.mjs";
 
 const require = createRequire(import.meta.url);
@@ -306,6 +306,7 @@ test("архивация галочкой сохраняет дату и воз�
     const { state: { document }, onSetCompleted } = mounts.at(-1).element.props;
     const [task] = document.groups.flatMap(({ tasks }) => tasks);
     assert.equal(task.id, currentTasksExpected.taskId);
+    assert.equal(task.completedAt, new Date().toLocaleDateString("sv-SE"));
     await onSetCompleted(task, false);
 
     assert.equal(note.path, originalPath);
@@ -313,6 +314,40 @@ test("архивация галочкой сохраняет дату и воз�
     assert.deepEqual(writes, [checked, unchecked]);
     assert.deepEqual(renames, [archiveTaskCase.taskPath, originalPath]);
   }
+});
+
+test("кнопка статистики доступна в текущем списке", async (t) => {
+  const { mounts, writes } = await openTasksFixture(t, propertyTasks);
+  assert.match(mounts.at(-1).markup, statisticsButton);
+  assert.deepEqual(writes, []);
+});
+
+test("дата новой архивной ссылки перечитывается при быстрой внешней правке", async (t) => {
+  const fixture = await createCurrentTasksFixture({ taskNotePath: archiveTaskCase.taskPath });
+  const { controls, mounts, note, ribbonClick, emitModify } = fixture;
+  const { empty, withTask, first, second, expected } = lateCompletionDateUpdate;
+  controls.markdown = empty;
+  controls.taskMarkdown = first;
+  await ribbonClick();
+  t.after(() => fixture.activeLeaf.view.onClose());
+  const reading = Promise.withResolvers();
+  const proceed = Promise.withResolvers();
+  controls.afterCachedTaskRead = (file) => {
+    if (file !== note) return;
+    controls.afterCachedTaskRead = undefined;
+    reading.resolve();
+    return proceed.promise;
+  };
+  controls.markdown = withTask;
+  const earlier = emitModify();
+  await reading.promise;
+  controls.taskMarkdown = second;
+  await emitModify(note);
+  proceed.resolve();
+  await earlier;
+  await new Promise(setImmediate);
+  const { groups } = mounts.at(-1).element.props.state.document;
+  assert.equal(groups[0].tasks[0].completedAt, expected);
 });
 
 test("галочка перечитывает оба списка после записи и открытия", async () => {

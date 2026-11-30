@@ -65,6 +65,7 @@ export class CurrentTasksView extends ItemView {
   private root?: Root;
   private stopWatching?: () => void;
   private relatedPaths = new Set<string>();
+  private readingPaths?: ReadonlySet<string>;
   private revision = 0;
   private isEditInFlight = false;
   private readonly pendingDuplicates = new Map<string, CreatedTaskReceipt>();
@@ -84,7 +85,7 @@ export class CurrentTasksView extends ItemView {
   async onOpen(): Promise<void> {
     this.root ??= createRoot(this.contentEl);
     this.render({ kind: loading });
-    this.stopWatching ??= watchCurrentTasks(this.app, (path) => this.relatedPaths.has(path), () => {
+    this.stopWatching ??= watchCurrentTasks(this.app, (path) => this.relatedPaths.has(path) || this.readingPaths?.has(path) === true, () => {
       if (!this.isEditInFlight) void this.refresh();
     });
     await this.refresh();
@@ -95,15 +96,18 @@ export class CurrentTasksView extends ItemView {
     this.stopWatching?.();
     this.stopWatching = undefined;
     this.relatedPaths.clear();
+    this.readingPaths = undefined;
     this.root?.unmount();
     this.root = undefined;
   }
 
   private async refresh(): Promise<void> {
     const revision = ++this.revision;
+    const readingPaths = new Set<string>();
+    this.readingPaths = readingPaths;
     let state: CurrentTasksState;
     try {
-      const document = await readCurrentTasks(this.app);
+      const document = await readCurrentTasks(this.app, (path) => { readingPaths.add(path); });
       state = document ? { kind: ready, document } : { kind: errorState, message: sourceMissing };
     } catch (error) {
       console.error(readLog, error);
@@ -111,16 +115,11 @@ export class CurrentTasksView extends ItemView {
     }
 
     if (revision !== this.revision || !this.root) return;
-    this.relatedPaths.clear();
+    this.relatedPaths = readingPaths;
+    this.readingPaths = undefined;
     if (isKindReady(state)) {
       const { groups } = state.document;
       void this.preferences.migrateCollapsedProjects(groups);
-      for (const { notePath, tasks } of groups) {
-        if (notePath) this.relatedPaths.add(notePath);
-        for (const { notePath: taskPath } of tasks) {
-          if (taskPath) this.relatedPaths.add(taskPath);
-        }
-      }
     }
     this.render(state);
   }

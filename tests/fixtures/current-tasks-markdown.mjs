@@ -55,6 +55,14 @@ export const standardCompletionArchive = completionCases.map(({ unchecked, check
   restored: unchecked.replace(oldLink, renameTaskCase.oldPath),
 }));
 
+export const lateCompletionDateUpdate = {
+  empty: `${completionHeader}${todayHeading}\r\n${projectHeading}${afterCompletion}`,
+  withTask: standardCompletionArchive[0].checked,
+  first: `---\nid: tsk_example\ncompleted_at: 2026-11-22\n---\n`,
+  second: `---\nid: tsk_example\ncompleted_at: 2026-11-24\n---\n`,
+  expected: "2026-11-24",
+};
+
 const [{ checked: rootTaskChecked, unchecked: rootTaskUnchecked }] = completionCases;
 export const legacyRootCompletion = {
   before: rootTaskChecked.replace(oldLink, completionArchiveCase.rootPath),

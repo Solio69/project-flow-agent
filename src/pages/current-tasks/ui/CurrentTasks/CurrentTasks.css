@@ -19,6 +19,7 @@
   --pfa-harness: #b99fdd;
   --pfa-automation: #d6a6c5;
   --pfa-neutral: var(--text-muted, var(--pfa-muted));
+  --pfa-panel-color: color-mix(in srgb, var(--pfa-neutral) 22%, var(--pfa-surface));
   --pfa-caption: color-mix(in srgb, var(--pfa-muted) 88%, var(--pfa-task-surface));
   --pfa-focus: var(--pfa-ui-accent);
   --pfa-menu-shadow: #382d451e;
@@ -34,6 +35,12 @@
   overflow-wrap: anywhere;
   font: 14px / 1.45 system-ui, "Segoe UI", sans-serif;
 }
+
+.pfa-current-tasks [data-project-tone="blog"] { --pfa-panel-color: var(--pfa-blog); }
+.pfa-current-tasks [data-project-tone="agent"] { --pfa-panel-color: var(--pfa-agent); }
+.pfa-current-tasks [data-project-tone="act"] { --pfa-panel-color: var(--pfa-act); }
+.pfa-current-tasks [data-project-tone="harness"] { --pfa-panel-color: var(--pfa-harness); }
+.pfa-current-tasks [data-project-tone="automation"] { --pfa-panel-color: var(--pfa-automation); }
 
 .theme-dark .pfa-current-tasks {
   --pfa-bg: #2e3440;

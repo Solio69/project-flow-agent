@@ -41,5 +41,5 @@ These rules apply to development tasks in this repository. Follow the current us
 - Локальный коммит и push выполняются по явному поручению пользователя. Сообщение коммита составляется из префикса по типу изменения, двоеточия с пробелом и точного имени папки активной спеки из `.specify/feature.json`. Номер, регистр и дефисы имени сохраняются. Пример — `fix: 007-task-completion-archive`. На удалённом репозитории разрешены чтение и обычный push в указанную ветку. Pull request создаёт пользователь.
 
 <!-- SPECKIT START -->
-Рабочий план: [Архивирование при отметке выполнения](specs/007-task-completion-archive/plan.md).
+Рабочий план: [Статистика текущих задач](specs/008-current-tasks-statistics/plan.md).
 <!-- SPECKIT END -->

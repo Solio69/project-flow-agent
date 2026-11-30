@@ -87,6 +87,7 @@ export async function createCurrentTasksFixture({ settings = {}, taskNotePath = 
     projectLinkDestination: projectNote,
     beforeReadSource: undefined,
     afterReadTask: undefined,
+    afterCachedTaskRead: undefined,
     beforeCheckPath: undefined,
     beforeProcess: undefined,
     unindexedPaths: [],
@@ -243,7 +244,10 @@ export async function createCurrentTasksFixture({ settings = {}, taskNotePath = 
     },
     async cachedRead(file) {
       const taskText = createdNotes.get(file.path)?.markdown ?? readTaskNote(file);
-      if (taskText !== undefined) return taskText;
+      if (taskText !== undefined) {
+        await controls.afterCachedTaskRead?.(file);
+        return taskText;
+      }
       const pending = controls.nextRead;
       controls.nextRead = undefined;
       return pending ?? controls.markdown;

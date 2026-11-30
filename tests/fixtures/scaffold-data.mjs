@@ -18,6 +18,8 @@ export const completionArchiveCase = {
   cleanupFailed: /отметка снята.*очистить свойства/iu,
   writeFailure: "Синтетический отказ после записи свойств",
 };
+export const statisticsButton = /<button(?=[^>]*aria-label="Статистика")(?![^>]*(?:aria-disabled="true"|disabled=""))[^>]*>/u;
+
 export const archiveTaskCase = {
   folder: "Мастерская/archive",
   taskPath: "Мастерская/archive/Черновик.md",

@@ -1,4 +1,4 @@
-import { noteName } from "../../../../shared/lib/note-path";
+import { noteName } from "../../../shared/lib/note-path";
 import { PROJECT_APPEARANCES } from "./project-appearance.constants";
 
 export function projectAppearance(path?: string) {

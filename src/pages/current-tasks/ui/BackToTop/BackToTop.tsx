@@ -17,11 +17,12 @@ function isButtonOverList(button: HTMLButtonElement, list: HTMLDivElement) {
   return isAboveListBottom && isBelowListTop;
 }
 
-export function BackToTop({ container, heading, page, panels }: {
+export function BackToTop({ container, heading, page, panels, isListVisible }: {
   container: HTMLElement;
   heading: RefObject<HTMLHeadingElement | null>;
   page: RefObject<HTMLElement | null>;
   panels: RefObject<HTMLDivElement | null>;
+  isListVisible: boolean;
 }) {
   const { ownerDocument: { defaultView } } = container;
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -29,6 +30,7 @@ export function BackToTop({ container, heading, page, panels }: {
   const [isOverList, setIsOverList] = useState(false);
 
   useLayoutEffect(() => {
+    if (!isListVisible) return;
     const { current: button } = buttonRef;
     const { current: list } = panels;
     if (!button || !list) return;
@@ -47,12 +49,13 @@ export function BackToTop({ container, heading, page, panels }: {
       if (element) observer?.observe(element);
     }
     container.addEventListener(scroll, update, SCROLL_LISTENER_OPTIONS);
-    update();
+    const frame = defaultView?.requestAnimationFrame(update);
     return () => {
+      if (frame !== undefined) defaultView?.cancelAnimationFrame(frame);
       observer?.disconnect();
       container.removeEventListener(scroll, update);
     };
-  }, [container, defaultView, isVisible, page, panels]);
+  }, [container, defaultView, isListVisible, isVisible, page, panels]);
 
   function scrollToTop({ currentTarget }: MouseEvent<HTMLButtonElement>) {
     const isMotionReduced = defaultView?.matchMedia(REDUCED_MOTION).matches ?? false;
@@ -62,7 +65,7 @@ export function BackToTop({ container, heading, page, panels }: {
   }
 
   return (
-    <div className="pfa-bottom-rail" hidden={!isVisible} data-over-list={isOverList}>
+    <div className="pfa-bottom-rail" hidden={!isListVisible || !isVisible} data-over-list={isOverList}>
       <ActionButton ref={buttonRef} label={BACK_TO_TOP_LABEL} icon={BACK_TO_TOP_ICON} onClick={scrollToTop} />
     </div>
   );

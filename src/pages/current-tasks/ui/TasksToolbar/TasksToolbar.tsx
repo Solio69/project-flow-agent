@@ -1,6 +1,6 @@
 import type { IconName } from "obsidian";
 import type { Ref } from "react";
-import { BUTTON_TYPE, GROUP_ROLE, TRUE_STRING } from "../../../../shared/lib/dom";
+import { BUTTON_TYPE, GROUP_ROLE } from "../../../../shared/lib/dom";
 import { ActionButton, Icon } from "../../../../shared/ui";
 import type { ChangePeriod, PeriodSource } from "../../model/task-period";
 import type { TaskPeriod } from "../../model/types";
@@ -16,18 +16,18 @@ type ToolbarTool = {
   icon: IconName;
   onClick?: () => void;
   controlRef?: Ref<HTMLButtonElement>;
-  isUnavailable?: boolean;
+  controls?: string;
   isDisabled?: boolean;
 };
 
-function renderTool({ label, icon, onClick, controlRef, isUnavailable, isDisabled }: ToolbarTool) {
+function renderTool({ label, icon, onClick, controlRef, controls, isDisabled }: ToolbarTool) {
   return (
     <button
       ref={controlRef}
       type={BUTTON_TYPE}
       className="pfa-tool-button"
       aria-label={label}
-      aria-disabled={isUnavailable ? TRUE_STRING : undefined}
+      aria-controls={controls}
       disabled={isDisabled}
       onClick={onClick}
     >
@@ -46,6 +46,9 @@ export function TasksToolbar({
   completedToggleRef,
   isAnyProjectExpanded,
   onToggleProjects,
+  onOpenStatistics,
+  statisticsId,
+  statisticsButton,
 }: {
   period?: TaskPeriod;
   isPeriodEditable?: boolean;
@@ -56,6 +59,9 @@ export function TasksToolbar({
   completedToggleRef: Ref<HTMLButtonElement>;
   isAnyProjectExpanded: boolean;
   onToggleProjects?: () => void;
+  onOpenStatistics: () => void;
+  statisticsId: string;
+  statisticsButton: Ref<HTMLButtonElement>;
 }) {
   const completedLabel = isCompletedVisible ? hideCompletedLabel : showCompletedLabel;
   const completedIcon = isCompletedVisible ? hideCompleted : showCompleted;
@@ -81,7 +87,9 @@ export function TasksToolbar({
           isDisabled: isProjectToggleDisabled,
           onClick: onToggleProjects,
         })}
-        {renderTool({ label: statistics, icon: statisticsIcon, isUnavailable: true })}
+        {renderTool({
+          label: statistics, icon: statisticsIcon, controls: statisticsId, controlRef: statisticsButton, onClick: onOpenStatistics,
+        })}
       </div>
     </div>
   );

@@ -73,3 +73,8 @@ export const aliasedProjectHeading = {
   markdown: [legacyPeriodHeading, "## [[Мастерская/Мастерская|Творчество]]"].join("\n"),
   expected: { title: "Творчество", link: "Мастерская/Мастерская" },
 };
+export const blankLegacyPeriod = {
+  missingHeading: "## Сегодня\n- [ ] [[Тест]]",
+  invalidHeading: "**Период планирования**: неизвестно\n## Сегодня\n- [ ] [[Тест]]",
+  unclosedProperties: "---\nperiod_start: 2026-11-23\nperiod_end: 2026-11-29\n## Сегодня\n- [ ] [[Тест]]",
+};

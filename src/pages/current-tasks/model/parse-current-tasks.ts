@@ -81,7 +81,7 @@ function validatePeriod(
   return { start: from, end: to };
 }
 
-function readLegacyPeriod(lines: SourceLine[], diagnostics: ActionDiagnostic[]) {
+function readLegacyPeriod(lines: SourceLine[], diagnostics: ActionDiagnostic[]): { period?: TaskPeriod; isEmpty: boolean } {
   let source: SourceLine | undefined;
   for (const { line, text } of lines) {
     const match = LEGACY_PERIOD_HEADING_PATTERN.exec(text.trim());
@@ -90,18 +90,20 @@ function readLegacyPeriod(lines: SourceLine[], diagnostics: ActionDiagnostic[]) 
       break;
     }
   }
-  const dates = source?.text.match(LEGACY_DATE_RANGE_PATTERN);
-  if (!source || !dates) {
-    diagnostics.push({ line: source?.line, message: missingLegacyDates });
-    return;
+  if (!source?.text) return { isEmpty: true };
+  const dates = source.text.match(LEGACY_DATE_RANGE_PATTERN);
+  if (!dates) {
+    diagnostics.push({ line: source.line, message: missingLegacyDates });
+    return { isEmpty: false };
   }
   const { line } = source;
   const [, startDay, startMonth, startYear, endDay, endMonth, endYear] = dates;
-  return validatePeriod(
+  const period = validatePeriod(
     { line, text: [startYear, startMonth, startDay].join("-") },
     { line, text: [endYear, endMonth, endDay].join("-") },
     diagnostics,
   );
+  return { period, isEmpty: false };
 }
 
 function wikiLink(contents: string) {
@@ -148,17 +150,20 @@ export function parseCurrentTasks(markdown: string): CurrentTasksDocument {
   const lines = markdown.replace(MARKDOWN_BOM, EMPTY_STRING).split(/\r\n?|\n/);
   const diagnostics: ActionDiagnostic[] = [];
   const properties = readPeriodProperties(lines, diagnostics);
-  const { fields, bodyStart, hasDuplicatePeriodFields } = properties;
+  const { fields, bodyStart, hasDuplicatePeriodFields, hasUnclosedFrontmatter } = properties;
   const writable = writablePeriodProperties(properties);
   const { start, end } = writable ?? {};
   const isPeriodEditable = Boolean(writable);
-  const isPeriodEmpty = isPeriodEditable && !start?.text && !end?.text;
   const body = Array.from(markdownLines(lines, bodyStart));
   const format = fields.size ? TASKS_FORMAT.properties : TASKS_FORMAT.legacy;
-  let period: TaskPeriod | undefined;
-  if (format === TASKS_FORMAT.legacy) period = readLegacyPeriod(body, diagnostics);
-  else if (!isPeriodEmpty)
-    period = validatePeriod(fields.get(PERIOD_FIELD.start), fields.get(PERIOD_FIELD.end), diagnostics);
+  const isLegacyPeriodReadable = format === TASKS_FORMAT.legacy && !hasUnclosedFrontmatter;
+  const legacyPeriod = isLegacyPeriodReadable ? readLegacyPeriod(body, diagnostics) : undefined;
+  const isPeriodEmpty = legacyPeriod?.isEmpty ?? (isPeriodEditable && !start?.text && !end?.text);
+  const period = legacyPeriod
+    ? legacyPeriod.period
+    : isPeriodEmpty || hasUnclosedFrontmatter ? undefined : validatePeriod(
+        fields.get(PERIOD_FIELD.start), fields.get(PERIOD_FIELD.end), diagnostics,
+      );
 
   const groups: CurrentTaskGroup[] = [];
   let group: CurrentTaskGroup | undefined;

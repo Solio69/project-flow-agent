@@ -12,30 +12,105 @@
 <body>
 <!-- Тёмная версия согласованного макета экрана «Текущие задачи», 25.11.2026. -->
 <section id="pfa-current-demo" data-theme="dark" lang="ru" aria-labelledby="pfa-heading">
-  <div>
+  <svg hidden aria-hidden="true">
+    <symbol id="pfa-icon-eye-off" viewBox="0 0 24 24">
+      <path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/>
+      <path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/>
+      <path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/>
+      <path d="m2 2 20 20"/>
+    </symbol>
+    <symbol id="pfa-icon-eye" viewBox="0 0 24 24">
+      <path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/>
+      <circle cx="12" cy="12" r="3"/>
+    </symbol>
+    <symbol id="pfa-icon-chevrons-down-up" viewBox="0 0 24 24">
+      <path d="m7 20 5-5 5 5"/><path d="m7 4 5 5 5-5"/>
+    </symbol>
+    <symbol id="pfa-icon-chevrons-up-down" viewBox="0 0 24 24">
+      <path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>
+    </symbol>
+    <symbol id="pfa-icon-chart-column" viewBox="0 0 24 24">
+      <path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>
+    </symbol>
+    <symbol id="pfa-icon-arrow-left" viewBox="0 0 24 24">
+      <path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>
+    </symbol>
+    <symbol id="pfa-icon-calendar-days" viewBox="0 0 24 24">
+      <path d="M8 2v4"/><path d="M16 2v4"/><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M3 10h18"/><path d="M8 14h.01"/><path d="M12 14h.01"/><path d="M16 14h.01"/><path d="M8 18h.01"/><path d="M12 18h.01"/><path d="M16 18h.01"/>
+    </symbol>
+    <symbol id="pfa-icon-x" viewBox="0 0 24 24">
+      <path d="M18 6 6 18"/><path d="m6 6 12 12"/>
+    </symbol>
+    <symbol id="pfa-icon-chevron-left" viewBox="0 0 24 24">
+      <path d="m15 18-6-6 6-6"/>
+    </symbol>
+    <symbol id="pfa-icon-chevron-right" viewBox="0 0 24 24">
+      <path d="m9 18 6-6-6-6"/>
+    </symbol>
+    <symbol id="pfa-icon-archive" viewBox="0 0 24 24">
+      <rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>
+    </symbol>
+    <symbol id="pfa-icon-arrow-up-to-line" viewBox="0 0 24 24">
+      <path d="M5 3h14"/><path d="m18 13-6-6-6 6"/><path d="M12 7v14"/>
+    </symbol>
+    <symbol id="pfa-icon-grip-vertical" viewBox="0 0 24 24">
+      <circle cx="9" cy="12" r="1"/><circle cx="9" cy="5" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="19" r="1"/>
+    </symbol>
+    <symbol id="pfa-icon-copy" viewBox="0 0 24 24">
+      <rect x="8" y="8" width="14" height="14" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>
+    </symbol>
+    <symbol id="pfa-icon-arrow-down" viewBox="0 0 24 24">
+      <path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>
+    </symbol>
+    <symbol id="pfa-icon-arrow-up" viewBox="0 0 24 24">
+      <path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>
+    </symbol>
+    <symbol id="pfa-icon-ellipsis" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>
+    </symbol>
+    <symbol id="pfa-icon-plus" viewBox="0 0 24 24">
+      <path d="M5 12h14"/><path d="M12 5v14"/>
+    </symbol>
+    <symbol id="pfa-icon-trash-2" viewBox="0 0 24 24">
+      <path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+    </symbol>
+    <symbol id="pfa-icon-pencil" viewBox="0 0 24 24">
+      <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>
+    </symbol>
+    <symbol id="pfa-icon-copy-plus" viewBox="0 0 24 24">
+      <line x1="15" y1="12" x2="15" y2="18"/><line x1="12" y1="15" x2="18" y2="15"/><rect x="8" y="8" width="14" height="14" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>
+    </symbol>
+    <symbol id="pfa-icon-folder-input" viewBox="0 0 24 24">
+      <path d="M2 9V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-1"/><path d="M2 13h10"/><path d="m9 16 3-3-3-3"/>
+    </symbol>
+    <symbol id="pfa-icon-inbox" viewBox="0 0 24 24">
+      <polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>
+    </symbol>
+  </svg>
+  <div id="pfa-task-list-view">
     <header class="pfa-page-header">
       <h1 id="pfa-heading" tabindex="-1">Текущие задачи</h1>
       <div class="pfa-toolbar">
         <div class="pfa-period-control" data-period-control>
           <div class="pfa-period-trigger">
-            <button type="button" class="pfa-button cursor-interaction" data-action="period"
+            <button type="button" class="pfa-period cursor-interaction" data-action="period"
               aria-haspopup="dialog" aria-expanded="false" aria-controls="pfa-period-picker">
-              <span class="pfa-icon"><i data-lucide="calendar-days" aria-hidden="true"></i><span aria-hidden="true">▦</span></span>
-              <span data-period>23–29 ноября</span>
+              <span class="pfa-icon" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#pfa-icon-calendar-days"/></svg></span>
+              <span class="pfa-period-text" data-period>23–29 ноября</span>
             </button>
-            <button type="button" class="pfa-button pfa-period-clear pfa-close cursor-interaction" data-action="clear-period"
+            <button type="button" class="pfa-period-clear cursor-interaction" data-action="clear-period"
               aria-label="Удалить даты периода" data-tooltip="Удалить даты периода" hidden>
-              <span class="pfa-icon" aria-hidden="true"><i data-lucide="x"></i><span>×</span></span>
+              <span class="pfa-icon" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#pfa-icon-x"/></svg></span>
             </button>
           </div>
           <section class="pfa-period-picker" id="pfa-period-picker" role="dialog" aria-label="Выбрать даты периода" hidden>
             <header class="pfa-calendar-head">
               <button type="button" class="pfa-button pfa-circle cursor-interaction" data-action="shift-month" data-step="-1" aria-label="Предыдущий месяц">
-                <span class="pfa-icon" aria-hidden="true"><i data-lucide="chevron-left"></i><span>‹</span></span>
+                <span class="pfa-icon" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#pfa-icon-chevron-left"/></svg></span>
               </button>
               <h2 data-calendar-month aria-live="polite"></h2>
               <button type="button" class="pfa-button pfa-circle cursor-interaction" data-action="shift-month" data-step="1" aria-label="Следующий месяц">
-                <span class="pfa-icon" aria-hidden="true"><i data-lucide="chevron-right"></i><span>›</span></span>
+                <span class="pfa-icon" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#pfa-icon-chevron-right"/></svg></span>
               </button>
             </header>
             <div class="pfa-calendar-content">
@@ -46,19 +121,22 @@
             </div>
             <footer class="pfa-calendar-footer">
               <p data-calendar-selection aria-live="polite"></p>
-              <button type="button" class="pfa-button pfa-primary cursor-interaction" data-action="apply-period">Применить</button>
+              <button type="button" class="pfa-button cursor-interaction" data-action="apply-period">Применить</button>
             </footer>
           </section>
         </div>
         <button type="button" class="pfa-button pfa-history cursor-interaction" data-action="history">
-          <span class="pfa-icon"><i data-lucide="archive" aria-hidden="true"></i><span aria-hidden="true">▤</span></span>
+          <span class="pfa-icon" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#pfa-icon-archive"/></svg></span>
           Перенести выполненные в историю
         </button>
         <div class="pfa-toolbar-tools" role="group" aria-label="Действия с экраном">
           <button type="button" class="pfa-tool-button cursor-interaction" data-action="toggle-completed" aria-label="Скрыть выполненные" data-tooltip="Скрыть выполненные"></button>
           <button type="button" class="pfa-tool-button cursor-interaction" data-action="fold-projects" aria-label="Свернуть все проекты" data-tooltip="Свернуть все проекты"></button>
-          <button type="button" class="pfa-tool-button cursor-interaction" aria-label="Статистика" data-tooltip="Статистика" aria-disabled="true">
-            <span class="pfa-icon" aria-hidden="true"><i data-lucide="chart-column"></i><span>▥</span></span>
+          <button type="button" class="pfa-tool-button cursor-interaction" data-action="open-statistics"
+            aria-label="Статистика" data-tooltip="Статистика" aria-controls="pfa-statistics-view">
+            <span class="pfa-icon" aria-hidden="true">
+              <svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#pfa-icon-chart-column"/></svg>
+            </span>
           </button>
         </div>
       </div>
@@ -68,17 +146,50 @@
     <div class="pfa-bottom-rail" hidden>
       <button type="button" class="pfa-button pfa-circle pfa-back-to-top cursor-interaction"
         data-action="back-to-top" aria-label="Наверх" data-tooltip="Наверх">
-        <span class="pfa-icon" aria-hidden="true"><i data-lucide="arrow-up-to-line"></i><span>↑</span></span>
+        <span class="pfa-icon" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#pfa-icon-arrow-up-to-line"/></svg></span>
       </button>
     </div>
   </div>
+  <section id="pfa-statistics-view" class="pfa-statistics" aria-labelledby="pfa-statistics-heading" hidden>
+    <header class="pfa-stats-header">
+      <div class="pfa-stats-title">
+        <button type="button" class="pfa-tool-button cursor-interaction" data-action="close-statistics"
+          aria-label="К текущим задачам" data-tooltip="К текущим задачам" aria-controls="pfa-task-list-view">
+          <span class="pfa-icon" aria-hidden="true">
+            <svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#pfa-icon-arrow-left"/></svg>
+          </span>
+        </button>
+        <h1 id="pfa-statistics-heading" tabindex="-1">Статистика</h1>
+      </div>
+      <p class="pfa-stats-period" data-statistics-period></p>
+    </header>
+    <div class="pfa-stats-charts" data-statistics-charts>
+      <section class="pfa-stats-card" aria-labelledby="pfa-task-progress">
+        <h2 id="pfa-task-progress">Прогресс по задачам</h2>
+        <p class="pfa-stats-summary" data-statistics-summary></p>
+        <div class="pfa-stats-pie-layout">
+          <svg class="pfa-stats-pie" viewBox="-128 -128 256 256" aria-hidden="true"></svg>
+          <div class="pfa-stats-legend">
+            <p class="pfa-stats-caption" data-statistics-denominator></p>
+            <ul role="list" data-statistics-legend></ul>
+          </div>
+        </div>
+      </section>
+      <section class="pfa-stats-card" aria-labelledby="pfa-project-progress">
+        <h2 id="pfa-project-progress">Прогресс по проектам</h2>
+        <p class="pfa-stats-caption">Выполнено из взятых</p>
+        <ul class="pfa-stats-bars" role="list" data-statistics-bars></ul>
+      </section>
+    </div>
+    <p class="pfa-stats-card pfa-stats-empty" data-statistics-empty hidden></p>
+  </section>
   <dialog class="pfa-dialog" aria-labelledby="pfa-dialog-title">
     <form novalidate>
       <header class="pfa-dialog-head">
         <span class="pfa-dialog-symbol" data-dialog-symbol aria-hidden="true"></span>
         <h2 id="pfa-dialog-title"></h2>
         <button type="button" class="pfa-button pfa-circle pfa-close cursor-interaction" data-action="close" aria-label="Закрыть">
-          <span class="pfa-icon" aria-hidden="true"><i data-lucide="x"></i><span>×</span></span>
+          <span class="pfa-icon" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#pfa-icon-x"/></svg></span>
         </button>
       </header>
       <div class="pfa-dialog-body">
@@ -126,6 +237,8 @@
     --pfa-panel-inset: 12px;
     --pfa-grip-width: 20px;
     --pfa-page-inset: clamp(12px, 3vw, 24px);
+    --pfa-heading-size: clamp(22px, 4.8vw, 29px);
+    container-type: inline-size;
     position: relative;
     box-sizing: border-box;
     width: 100%;
@@ -162,7 +275,7 @@
   #pfa-current-demo *, #pfa-current-demo *::before, #pfa-current-demo *::after { box-sizing: inherit; }
   #pfa-current-demo [hidden] { display: none !important; }
   #pfa-current-demo h1, #pfa-current-demo h2, #pfa-current-demo p { margin: 0; }
-  #pfa-current-demo h1 { color: var(--pfa-ui-accent); font-size: clamp(22px, 4.8vw, 29px); font-weight: 650; letter-spacing: -.035em; }
+  #pfa-current-demo h1 { color: var(--pfa-ui-accent); font-size: var(--pfa-heading-size); font-weight: 650; letter-spacing: -.035em; }
   #pfa-current-demo h2 { font: inherit; font-weight: 650; }
   #pfa-current-demo button { font: inherit; color: inherit; }
   #pfa-current-demo input { font: inherit; }
@@ -170,6 +283,98 @@
   #pfa-current-demo :is(.pfa-toolbar .pfa-button, .pfa-tool-button, .pfa-circle, .pfa-grip, .pfa-disclosure):focus-visible { outline-color: var(--pfa-ui-accent); }
   #pfa-current-demo :is(.pfa-dialog button, .pfa-menu button):focus-visible { outline-color: var(--pfa-ui-accent); outline-offset: 1px; }
   #pfa-current-demo .pfa-page-header { margin-bottom: 16px; }
+  #pfa-current-demo .pfa-statistics {
+    --pfa-stats-surface: var(--pfa-bg);
+    --pfa-stats-heading: var(--pfa-text);
+    --pfa-stats-track: #ede6f1;
+    --pfa-automation: #d6a6c5;
+    container: pfa-statistics / inline-size;
+  }
+  #pfa-current-demo[data-theme="dark"] .pfa-statistics {
+    --pfa-stats-surface: var(--pfa-surface);
+    --pfa-stats-heading: #d08770;
+    --pfa-stats-track: var(--pfa-border);
+    --pfa-automation: #d79cb4;
+  }
+  #pfa-current-demo .pfa-stats-header {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  #pfa-current-demo .pfa-stats-title { display: flex; align-items: center; gap: 6px; }
+  #pfa-current-demo .pfa-stats-title .pfa-icon { transform: translateY(calc(var(--pfa-heading-size) * .05)); }
+  #pfa-current-demo .pfa-stats-period { text-align: end; text-wrap: balance; }
+  #pfa-current-demo :is(.pfa-stats-period, .pfa-stats-caption) { color: var(--pfa-muted); font-size: 13px; }
+  #pfa-current-demo .pfa-stats-charts { display: grid; gap: 12px; }
+  #pfa-current-demo .pfa-stats-card {
+    min-width: 0;
+    padding: clamp(12px, 3vw, 20px);
+    border: 1px solid var(--pfa-border);
+    border-radius: 14px;
+    background: var(--pfa-stats-surface);
+  }
+  #pfa-current-demo .pfa-stats-card h2 { color: var(--pfa-stats-heading); font-size: 18px; line-height: 1.3; }
+  #pfa-current-demo .pfa-stats-card h2 + p { margin-top: 4px; }
+  #pfa-current-demo .pfa-stats-summary { color: var(--pfa-muted); font-variant-numeric: tabular-nums; }
+  #pfa-current-demo .pfa-stats-summary strong { color: var(--pfa-text); font-weight: 600; }
+  #pfa-current-demo .pfa-stats-card ul { display: grid; gap: 12px; margin: 12px 0 0; padding: 0; list-style: none; }
+  #pfa-current-demo .pfa-stats-values {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto 4.35em;
+    align-items: baseline;
+    gap: 6px 8px;
+  }
+  #pfa-current-demo .pfa-stats-name {
+    display: flex;
+    gap: 7px;
+    align-items: flex-start;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  #pfa-current-demo .pfa-stats-dot {
+    flex: 0 0 8px;
+    margin-top: .44em;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--pfa-series);
+  }
+  #pfa-current-demo :is(.pfa-stats-count, .pfa-stats-share) { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  #pfa-current-demo .pfa-stats-count { color: var(--pfa-muted); font-size: 13px; }
+  #pfa-current-demo .pfa-stats-share { font-weight: 650; }
+  #pfa-current-demo .pfa-stats-track {
+    height: 8px;
+    margin-top: 6px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--pfa-stats-track);
+  }
+  #pfa-current-demo .pfa-stats-fill { height: 100%; border-radius: inherit; background: var(--pfa-series); }
+  #pfa-current-demo .pfa-stats-pie-layout {
+    display: grid;
+    grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr);
+    align-items: center;
+    gap: 18px;
+    margin-top: 14px;
+  }
+  #pfa-current-demo .pfa-stats-pie {
+    justify-self: center;
+    width: min(100%, 196px);
+    aspect-ratio: 1;
+  }
+  #pfa-current-demo .pfa-stats-pie path {
+    stroke: var(--pfa-stats-surface);
+    stroke-width: 2.5;
+    stroke-linejoin: round;
+  }
+  #pfa-current-demo .pfa-stats-legend ul { gap: 9px; margin-top: 8px; }
+  #pfa-current-demo .pfa-stats-empty { color: var(--pfa-muted); }
+  @container pfa-statistics (width <= 500px) {
+    #pfa-current-demo .pfa-stats-values { grid-template-columns: minmax(0, 1fr) auto 3.5em; column-gap: 6px; }
+    #pfa-current-demo .pfa-stats-pie-layout { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+    #pfa-current-demo .pfa-stats-pie { width: min(100%, 160px); }
+  }
   #pfa-current-demo .pfa-bottom-rail {
     position: sticky;
     z-index: 2;
@@ -185,10 +390,6 @@
     background: transparent;
     color: var(--pfa-text);
     pointer-events: auto;
-  }
-  #pfa-current-demo .pfa-back-to-top .pfa-icon:not(:has(svg)) > span {
-    border-block-start: 1px solid currentColor;
-    inline-size: 12px;
   }
   #pfa-current-demo .pfa-toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
   #pfa-current-demo .pfa-button {
@@ -207,15 +408,15 @@
     font-size: 13px;
     font-weight: 500;
   }
-  #pfa-current-demo :is(.pfa-history, .pfa-period-trigger .pfa-button) {
-    min-height: 38px;
-    color: var(--pfa-ui-accent);
-    font-weight: 600;
-  }
   #pfa-current-demo :is(.pfa-history, .pfa-period-trigger) {
-    border-color: color-mix(in srgb, var(--pfa-ui-accent) 50%, transparent);
+    min-block-size: var(--pfa-circle-size);
+    color: var(--pfa-ui-accent);
+    font: 600 13px / 1.35 system-ui, "Segoe UI", sans-serif;
+    border: 1px solid color-mix(in srgb, var(--pfa-ui-accent) 50%, transparent);
+    border-radius: 10px;
     background: var(--pfa-task-surface);
   }
+  #pfa-current-demo .pfa-history { padding: 6px 10px; }
   #pfa-current-demo .pfa-toolbar-tools {
     display: inline-flex;
     flex: none;
@@ -234,10 +435,12 @@
     place-items: center;
     inline-size: 29px;
     block-size: 30px;
+    min-block-size: 0;
     padding: 0;
     border: 0;
     border-radius: 6px;
     background: transparent;
+    box-shadow: none;
     color: var(--pfa-ui-accent);
   }
   #pfa-current-demo .pfa-tool-button:is(:disabled, [aria-disabled="true"]) {
@@ -248,7 +451,7 @@
     #pfa-current-demo .pfa-tool-button:not(:disabled, [aria-disabled="true"]):hover { background: var(--pfa-control-hover); }
   }
   @media (pointer: coarse) {
-    #pfa-current-demo .pfa-tool-button { inline-size: 44px; block-size: 44px; }
+    #pfa-current-demo .pfa-tool-button { inline-size: var(--pfa-circle-size); block-size: var(--pfa-circle-size); }
   }
   #pfa-current-demo .pfa-primary {
     --pfa-confirm-tint: var(--pfa-ui-accent);
@@ -271,54 +474,51 @@
     font-size: 18px;
     line-height: 1;
   }
-  #pfa-current-demo .pfa-icon { display: inline-grid; flex: none; width: 16px; height: 16px; place-items: center; font-size: 16px; line-height: 1; color: inherit; }
-  #pfa-current-demo .pfa-icon > i { display: none; }
-  #pfa-current-demo .pfa-icon > span { display: grid; width: 100%; height: 100%; place-items: center; }
-  #pfa-current-demo .pfa-icon svg { display: block; width: 16px; height: 16px; }
-  #pfa-current-demo .pfa-icon:has(svg) > span { display: none; }
-  #pfa-current-demo :is(.pfa-plus, .pfa-close, .pfa-ellipsis) .pfa-icon > span { font-size: 0; }
-  #pfa-current-demo :is(.pfa-plus, .pfa-close) .pfa-icon > span {
-    width: 16px;
-    height: 16px;
-    background: linear-gradient(currentColor, currentColor) center / 14px 2px no-repeat,
-      linear-gradient(currentColor, currentColor) center / 2px 14px no-repeat;
-  }
-  #pfa-current-demo .pfa-close .pfa-icon > span { transform: rotate(45deg) scale(.8); }
-  #pfa-current-demo .pfa-ellipsis .pfa-icon > span {
-    width: 3px;
-    height: 3px;
-    border-radius: 50%;
-    background: currentColor;
-    box-shadow: -5px 0 currentColor, 5px 0 currentColor;
-  }
-  #pfa-current-demo .pfa-period-control { position: relative; }
+  #pfa-current-demo .pfa-icon { display: inline-flex; flex: none; width: 16px; height: 16px; align-items: center; justify-content: center; }
+  #pfa-current-demo .pfa-icon svg { width: 100%; height: 100%; }
+  #pfa-current-demo .pfa-period-control { position: relative; max-inline-size: 100%; }
   #pfa-current-demo .pfa-period-trigger {
-    display: flex;
+    display: inline-flex;
     align-items: stretch;
-    border-width: 1px;
-    border-style: solid;
-    border-radius: 10px;
   }
-  #pfa-current-demo .pfa-period-trigger .pfa-button { border: 0; }
+  #pfa-current-demo .pfa-period-trigger button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: 0;
+    min-block-size: var(--pfa-circle-size);
+    padding: 6px 10px;
+    gap: 6px;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    white-space: normal;
+    box-shadow: none;
+  }
   #pfa-current-demo .pfa-period-trigger .pfa-period-clear {
-    display: grid;
-    place-items: center;
-    width: var(--pfa-circle-size);
+    flex: none;
+    inline-size: var(--pfa-circle-size);
     padding: 0;
     border-inline-start: 1px solid var(--pfa-border);
-    border-radius: 0 9px 9px 0;
+    border-start-start-radius: 0;
+    border-end-start-radius: 0;
   }
+  #pfa-current-demo .pfa-period-trigger .pfa-period { justify-content: flex-start; text-align: start; }
+  #pfa-current-demo .pfa-period-text { min-inline-size: 0; overflow-wrap: anywhere; }
   #pfa-current-demo .pfa-period-trigger:has([aria-expanded="true"]) { border-color: var(--pfa-ui-accent); }
   #pfa-current-demo .pfa-period-picker {
     position: absolute;
     z-index: 10;
-    inset: calc(100% + 8px) auto auto 0;
-    width: min(328px, calc(100vw - 44px));
+    inset-block-start: calc(100% + 8px);
+    inset-inline-start: 0;
+    inline-size: min(328px, 100cqi);
     border: 1px solid var(--pfa-border);
     border-radius: 14px;
     background: var(--pfa-task-surface);
     color: var(--pfa-text);
-    box-shadow: 0 8px 24px var(--pfa-overlay);
+    box-shadow: 0 8px 24px var(--pfa-menu-shadow);
   }
   #pfa-current-demo .pfa-calendar-head {
     display: flex;
@@ -330,6 +530,7 @@
     border-radius: 13px 13px 0 0;
     background: var(--pfa-bg);
   }
+  #pfa-current-demo .pfa-calendar-head h2 { color: inherit; font-size: 14px; font-weight: 650; }
   #pfa-current-demo .pfa-calendar-head h2::first-letter { text-transform: uppercase; }
   #pfa-current-demo .pfa-calendar-content { padding: 8px 10px 2px; }
   #pfa-current-demo :is(.pfa-calendar-week, .pfa-calendar-days) {
@@ -340,14 +541,16 @@
   #pfa-current-demo .pfa-calendar-days { row-gap: 2px; }
   #pfa-current-demo .pfa-calendar-week { margin-bottom: 5px; color: var(--pfa-muted); font-size: 12px; }
   #pfa-current-demo .pfa-calendar-day {
-    min-width: 0;
-    min-height: 34px;
+    min-inline-size: 0;
+    min-block-size: var(--pfa-circle-size);
     padding: 0;
     border: 1px solid transparent;
     border-radius: 7px;
     background: transparent;
+    color: var(--pfa-text);
     font-size: 13px;
     font-variant-numeric: tabular-nums;
+    box-shadow: none;
   }
   #pfa-current-demo .pfa-calendar-day.is-outside { color: var(--pfa-muted); }
   #pfa-current-demo .pfa-calendar-day[aria-pressed="true"] {
@@ -359,6 +562,7 @@
   #pfa-current-demo .pfa-calendar-day.is-end { border-radius: 0 7px 7px 0; border-color: var(--pfa-ui-accent); font-weight: 650; }
   #pfa-current-demo .pfa-calendar-day.is-start:is(.is-end, .is-pending) { border-radius: 7px; }
   #pfa-current-demo .pfa-calendar-day[aria-current="date"] { text-decoration: underline; text-underline-offset: .2em; }
+  #pfa-current-demo .pfa-calendar-day:focus-visible { outline-offset: -2px; outline-color: var(--pfa-ui-accent); }
   #pfa-current-demo .pfa-calendar-footer {
     display: flex;
     flex-wrap: wrap;
@@ -368,7 +572,13 @@
     padding: 8px 10px 10px;
   }
   #pfa-current-demo .pfa-calendar-footer p { flex: 1; color: var(--pfa-muted); font-size: 12px; }
-  #pfa-current-demo .pfa-calendar-footer button:disabled { opacity: .5; cursor: not-allowed; }
+  #pfa-current-demo .pfa-period-picker .pfa-button { color: var(--pfa-control-ink); box-shadow: none; }
+  #pfa-current-demo .pfa-calendar-footer .pfa-button {
+    min-block-size: var(--pfa-circle-size);
+    padding: 5px 10px;
+    font: 500 13px / 1.35 system-ui, "Segoe UI", sans-serif;
+  }
+  #pfa-current-demo .pfa-calendar-footer button:disabled { opacity: .58; cursor: default; }
   #pfa-current-demo [data-lists] { display: grid; gap: 12px; }
   #pfa-current-demo .pfa-panel { background: var(--pfa-surface); border: 1px solid var(--pfa-border); border-radius: 14px; }
   #pfa-current-demo .pfa-today {
@@ -683,15 +893,18 @@
   @media (hover: hover) {
     #pfa-current-demo .pfa-button:hover, #pfa-current-demo .pfa-menu button:not(:disabled):hover { background: var(--pfa-control-hover); }
     #pfa-current-demo .pfa-circle:hover { border-color: var(--pfa-control-border-hover); }
-    #pfa-current-demo :is(.pfa-history, .pfa-period-trigger):hover {
+    #pfa-current-demo .pfa-history:hover {
       background: var(--pfa-task-surface);
       border-color: var(--pfa-ui-accent);
     }
-    #pfa-current-demo :is(.pfa-dialog .pfa-button, .pfa-period-picker .pfa-button:not(:disabled)):hover {
+    #pfa-current-demo .pfa-dialog .pfa-button:hover {
       background: transparent;
       border-color: var(--pfa-ui-accent);
     }
-    #pfa-current-demo .pfa-period-trigger .pfa-button:hover { background: transparent; }
+    #pfa-current-demo .pfa-period-trigger button:hover,
+    #pfa-current-demo .pfa-period-picker .pfa-button:not(:disabled):hover { background-color: var(--pfa-bg); }
+    #pfa-current-demo .pfa-period-picker .pfa-button:hover { border-color: var(--pfa-control-border); }
+    #pfa-current-demo .pfa-calendar-footer .pfa-button:disabled:hover { background: transparent; }
     #pfa-current-demo .pfa-dialog .pfa-danger:hover {
       background: color-mix(in srgb, var(--pfa-confirm-tint) 15%, var(--pfa-task-surface));
       border-color: var(--pfa-confirm-tint);
@@ -718,12 +931,10 @@
   }
   @media (pointer: coarse) {
     #pfa-current-demo { --pfa-circle-size: 44px; --pfa-grip-width: 28px; }
-    #pfa-current-demo .pfa-button, #pfa-current-demo :is(.pfa-history, .pfa-period-trigger .pfa-button), #pfa-current-demo .pfa-menu button { min-height: 44px; }
+    #pfa-current-demo .pfa-button, #pfa-current-demo .pfa-menu button { min-height: 44px; }
     #pfa-current-demo .pfa-checkbox { width: 40px; height: 44px; }
     #pfa-current-demo :is(.pfa-grip, .pfa-disclosure) { min-height: 44px; }
     #pfa-current-demo .pfa-disclosure { min-width: 44px; }
-    #pfa-current-demo .pfa-period-trigger .pfa-period-clear { width: 44px; }
-    #pfa-current-demo .pfa-calendar-day { min-height: 38px; }
     #pfa-current-demo .pfa-copy-inline { inline-size: 44px; block-size: 44px; justify-items: start; }
   }
   @media (max-width: 360px) and (pointer: coarse) {
@@ -740,14 +951,15 @@
     backToTop: "back-to-top"
   };
   const COMPLETED_ICONS = {
-    shown: { name: "eye-off", fallback: "⊘", label: "Скрыть выполненные" },
-    hidden: { name: "eye", fallback: "◉", label: "Показать выполненные" }
+    shown: { name: "eye-off", label: "Скрыть выполненные" },
+    hidden: { name: "eye", label: "Показать выполненные" }
   };
   const PROJECT_ICONS = {
-    expanded: { name: "chevrons-down-up", fallback: "⇅", label: "Свернуть все проекты" },
-    collapsed: { name: "chevrons-up-down", fallback: "↕", label: "Развернуть все проекты" }
+    expanded: { name: "chevrons-down-up", label: "Свернуть все проекты" },
+    collapsed: { name: "chevrons-up-down", label: "Развернуть все проекты" }
   };
   const TOP_SCROLL_OFFSET = 0;
+  const PIE_RADIUS = 126;
   const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
   const SCROLL_EVENT = "scroll";
   const SCROLL_BEHAVIOR = { instant: "instant", smooth: "smooth" };
@@ -765,6 +977,9 @@
 
   const root = document.getElementById("pfa-current-demo");
   const heading = root.querySelector("#pfa-heading");
+  const taskListView = root.querySelector("#pfa-task-list-view");
+  const statisticsView = root.querySelector("#pfa-statistics-view");
+  const statisticsHeading = statisticsView.querySelector("#pfa-statistics-heading");
   const bottomRail = root.querySelector(".pfa-bottom-rail");
   const buttonForAction = action => root.querySelector(`button[data-action="${action}"]`);
   const periodControl = root.querySelector("[data-period-control]");
@@ -827,9 +1042,18 @@
   const html = value => String(value).replace(/[&<>"']/g, char => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
   })[char]);
-  const icon = (name, glyph) => `<span class="pfa-icon" aria-hidden="true"><i data-lucide="${name}"></i><span>${glyph}</span></span>`;
-  const paintIcons = () => globalThis.lucide?.createIcons({ attrs: { width: 16, height: 16 } });
+  const icon = name => `<span class="pfa-icon" aria-hidden="true">
+    <svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#pfa-icon-${name}"/></svg>
+  </span>`;
   const projectFor = id => projects.find(project => project.id === id);
+  const demoProgress = [
+    { ...projectFor("blog"), color: "--pfa-blog", completed: 7, total: 8 },
+    { name: "Project Flow Harness", emoji: "🧱", color: "--pfa-violet", completed: 6, total: 7 },
+    { ...projectFor("agent"), color: "--pfa-agent", completed: 1, total: 3 },
+    { ...projectFor("act"), color: "--pfa-act", completed: 0, total: 4 },
+    { name: "AI Автоматизации", emoji: "🤖", color: "--pfa-automation", completed: 0, total: 2 }
+  ];
+  const percent = new Intl.NumberFormat("ru-RU", { style: "percent", maximumFractionDigits: 1 });
   const calendarDate = value => new Date(`${value}T00:00:00Z`);
   const dateKey = (year, month, day) => new Date(Date.UTC(year, month, day)).toISOString().slice(0, 10);
   const monthStart = value => `${value.slice(0, 7)}-01`;
@@ -867,7 +1091,7 @@
   function grip(group, id, label) {
     return `<span class="pfa-menu-anchor"><button class="pfa-grip cursor-interaction" type="button" draggable="true"
       data-action="order" data-group="${group}" data-id="${id}" aria-expanded="false"
-      aria-label="Изменить порядок: ${html(label)}">${icon("grip-vertical", "⠿")}</button></span>`;
+      aria-label="Изменить порядок: ${html(label)}">${icon("grip-vertical")}</button></span>`;
   }
 
   const projectEmoji = project => `<span class="pfa-project-emoji" aria-hidden="true">${html(project.emoji)}</span>`;
@@ -898,18 +1122,18 @@
           <span class="pfa-title pfa-task-text">${titleEnd}</span>
           <button type="button" class="pfa-copy-inline cursor-interaction"
             data-action="copy-path" data-tooltip="Скопировать путь к заметке" aria-label="Скопировать путь к заметке: ${title}">
-            ${icon("copy", "⧉")}
+            ${icon("copy")}
           </button>
         </span>
       </div>
       <div class="pfa-row-actions">
         <button type="button" class="pfa-button pfa-circle cursor-interaction"
           data-action="move" data-group="${group}" data-id="${id}" aria-label="${moveLabel}" data-tooltip="${moveLabel}">
-          ${today ? icon("arrow-down", "↓") : icon("arrow-up", "↑")}
+          ${today ? icon("arrow-down") : icon("arrow-up")}
         </button>
         <span class="pfa-menu-anchor"><button type="button" class="pfa-button pfa-circle pfa-ellipsis cursor-interaction"
           data-action="menu" data-group="${group}" data-id="${id}" aria-expanded="false" aria-label="Действия: ${title}">
-          ${icon("ellipsis", "⋯")}
+          ${icon("ellipsis")}
         </button></span>
       </div>
     </li>`;
@@ -940,13 +1164,13 @@
       <header class="pfa-panel-head">
         <button type="button" class="pfa-disclosure cursor-interaction" data-action="toggle-project" data-id="${id}"
           aria-label="Список задач проекта «${html(project.name)}»" aria-controls="${contentId}" aria-expanded="${!collapsed}"
-          data-tooltip="Свернуть или развернуть задачи">${icon("chevron-right", "›")}</button>
+          data-tooltip="Свернуть или развернуть задачи">${icon("chevron-right")}</button>
         ${projectEmoji(project)}
         <h2><span class="pfa-title">${html(project.name)}</span></h2>
         <button type="button" class="pfa-button pfa-circle pfa-plus cursor-interaction"
-          data-action="create" data-id="${id}" aria-label="Новая задача: ${html(project.name)}">${icon("plus", "+")}</button>
+          data-action="create" data-id="${id}" aria-label="Новая задача: ${html(project.name)}">${icon("plus")}</button>
         <button type="button" class="pfa-button pfa-circle cursor-interaction" data-action="archive-project" data-id="${id}"
-          aria-label="Архивировать проект «${html(project.name)}»" data-tooltip="Архивировать проект">${icon("trash-2", "🗑︎")}</button>
+          aria-label="Архивировать проект «${html(project.name)}»" data-tooltip="Архивировать проект">${icon("trash-2")}</button>
       </header>
       <div class="pfa-project-tasks" id="${contentId}"${collapsed ? " hidden" : ""}>${taskList(id)}</div>
     </section>`;
@@ -964,15 +1188,94 @@
       </header>
       ${taskList("today")}
     </section>${state.projectOrder.map(projectPanel).join("")}`;
-    paintIcons();
+  }
+
+  const statisticsDot = '<span class="pfa-stats-dot" aria-hidden="true"></span>';
+
+  function statisticsValues(name, amount, total, marker = statisticsDot) {
+    return `<div class="pfa-stats-values">
+      <span class="pfa-stats-name">${marker}<span class="pfa-stats-label">${html(name)}</span></span>
+      <span class="pfa-stats-count">${amount} из ${total}</span>
+      <span class="pfa-stats-share">${percent.format(amount / total)}</span>
+    </div>`;
+  }
+
+  function renderPie(sectors, total) {
+    let cumulative = 0;
+    let from = `0 -${PIE_RADIUS}`;
+    statisticsView.querySelector(".pfa-stats-pie").innerHTML = sectors.map(({ color, completed: amount }) => {
+      if (amount === total) return `<circle r="${PIE_RADIUS}" fill="var(${color})"/>`;
+      cumulative += amount;
+      const angle = cumulative / total * 2 * Math.PI;
+      const x = (PIE_RADIUS * Math.sin(angle)).toFixed(3);
+      const y = (-PIE_RADIUS * Math.cos(angle)).toFixed(3);
+      const to = `${x} ${y}`;
+      const largeArc = Number(amount > total / 2);
+      const sector = `<path d="M 0 0 L ${from} A ${PIE_RADIUS} ${PIE_RADIUS} 0 ${largeArc} 1 ${to} Z" fill="var(${color})"/>`;
+      from = to;
+      return sector;
+    }).join("");
+  }
+
+  function renderStatistics() {
+    const { start, end } = state;
+    const isPeriodSelected = Boolean(start && end);
+    const hasDemoData = !isPeriodSelected || (start === initial.start && end === initial.end);
+    const period = isPeriodSelected ? periodText(start, end, true) : "Все текущие задачи";
+    statisticsView.querySelector("[data-statistics-period]").textContent = period;
+    statisticsView.querySelector("[data-statistics-charts]").hidden = !hasDemoData;
+    const empty = statisticsView.querySelector("[data-statistics-empty]");
+    empty.hidden = hasDemoData;
+    if (!hasDemoData) {
+      empty.textContent = "На этот период нет демонстрационных данных";
+      return;
+    }
+
+    const projectsWithTasks = demoProgress.filter(project => project.total > 0)
+      .sort((a, b) => b.completed / b.total - a.completed / a.total);
+    const completed = projectsWithTasks.reduce((sum, project) => sum + project.completed, 0);
+    const total = projectsWithTasks.reduce((sum, project) => sum + project.total, 0);
+    statisticsView.querySelector("[data-statistics-bars]").innerHTML = projectsWithTasks.map(project => {
+      const { name, color, completed: amount, total: taken } = project;
+      return `<li class="pfa-stats-bar-row" style="--pfa-series: var(${color})">
+        ${statisticsValues(name, amount, taken, projectEmoji(project))}
+        <div class="pfa-stats-track" aria-hidden="true"><div class="pfa-stats-fill" style="width: ${amount / taken * 100}%"></div></div>
+      </li>`;
+    }).join("");
+    statisticsView.querySelector("[data-statistics-summary]").innerHTML =
+      `<strong>${completed} из ${total} задач выполнено</strong> · ${percent.format(completed / total)}`;
+
+    const sectors = projectsWithTasks.filter(project => project.completed > 0);
+    if (completed < total) sectors.push({ name: "Осталось", color: "--pfa-remaining", completed: total - completed });
+    renderPie(sectors, total);
+    statisticsView.querySelector("[data-statistics-denominator]").textContent = `Доля от всех ${total} задач`;
+    statisticsView.querySelector("[data-statistics-legend]").innerHTML = sectors.map(({ name, color, completed: amount }) =>
+      `<li class="pfa-stats-legend-row" style="--pfa-series: var(${color})">${statisticsValues(name, amount, total)}</li>`
+    ).join("");
+  }
+
+  let taskListScroll = TOP_SCROLL_OFFSET;
+
+  function showStatistics(isOpen) {
+    if (isOpen) {
+      taskListScroll = window.scrollY;
+      renderStatistics();
+    }
+    taskListView.hidden = isOpen;
+    statisticsView.hidden = !isOpen;
+    root.setAttribute("aria-labelledby", isOpen ? statisticsHeading.id : heading.id);
+    const focus = isOpen ? statisticsHeading : buttonForAction("open-statistics");
+    focus.focus(FOCUS_WITHOUT_SCROLL);
+    window.scrollTo({ top: isOpen ? TOP_SCROLL_OFFSET : taskListScroll, behavior: instant });
+    syncBackToTop();
   }
 
   function isAnyProjectExpanded() {
     return state.projectOrder.some(id => !state.collapsedProjects.includes(id));
   }
 
-  function toolbarIcon(button, { name, fallback, label }) {
-    button.innerHTML = icon(name, fallback);
+  function toolbarIcon(button, { name, label }) {
+    button.innerHTML = icon(name);
     button.setAttribute(ACCESSIBLE_LABEL, label);
     button.setAttribute(TOOLTIP, label);
   }
@@ -1004,7 +1307,6 @@
       ? [...state.collapsedProjects, id]
       : state.collapsedProjects.filter(projectId => projectId !== id);
     syncToolbar();
-    paintIcons();
     save();
   }
 
@@ -1032,16 +1334,15 @@
         <button class="cursor-interaction" type="button" data-action="reorder" data-step="1" ${index === items.length - 1 ? "disabled" : ""}>↓ Ниже</button>`;
     } else {
       const canTransfer = state.projectOrder.some(project => project !== state.tasks[id].project);
-      popup.innerHTML = `<button class="cursor-interaction" type="button" data-action="rename">${icon("pencil", "✎")}Переименовать</button>
-        <button class="cursor-interaction" type="button" data-action="duplicate" aria-haspopup="dialog">${icon("copy-plus", "⊞")}Дублировать задачу</button>
-        <button class="cursor-interaction" type="button" data-action="move-project" aria-haspopup="dialog" ${canTransfer ? "" : "disabled"}>${icon("folder-input", "↪")}Перенести в другой проект</button>
-        <button class="cursor-interaction" type="button" data-action="queue">${icon("inbox", "▤")}<span>Убрать из текущих задач<small>Задача вернётся в очередь проекта</small></span></button>
-        <button class="cursor-interaction" type="button" data-action="archive">${icon("trash-2", "×")}<span>Удалить задачу<small>Файл переместится в архив</small></span></button>`;
+      popup.innerHTML = `<button class="cursor-interaction" type="button" data-action="rename">${icon("pencil")}Переименовать</button>
+        <button class="cursor-interaction" type="button" data-action="duplicate" aria-haspopup="dialog">${icon("copy-plus")}Дублировать задачу</button>
+        <button class="cursor-interaction" type="button" data-action="move-project" aria-haspopup="dialog" ${canTransfer ? "" : "disabled"}>${icon("folder-input")}Перенести в другой проект</button>
+        <button class="cursor-interaction" type="button" data-action="queue">${icon("inbox")}<span>Убрать из текущих задач<small>Задача вернётся в очередь проекта</small></span></button>
+        <button class="cursor-interaction" type="button" data-action="archive">${icon("trash-2")}<span>Удалить задачу<small>Файл переместится в архив</small></span></button>`;
     }
     trigger.parentElement.append(popup);
     trigger.setAttribute("aria-expanded", "true");
     menu = { trigger, popup, group, id };
-    paintIcons();
     if (popup.getBoundingClientRect().bottom > Math.min(root.getBoundingClientRect().bottom, window.innerHeight)) {
       const spaceAbove = trigger.getBoundingClientRect().top - Math.max(0, root.getBoundingClientRect().top);
       popup.classList.toggle("above", spaceAbove >= popup.offsetHeight + 5);
@@ -1063,7 +1364,6 @@
     cancelButton.hidden = dismissOnBackdrop;
     cancelButton.textContent = onSubmit ? "Отмена" : "Закрыть";
     dialog.showModal();
-    paintIcons();
     const input = fields.querySelector("input");
     if (input) {
       input.focus();
@@ -1099,7 +1399,7 @@
     const isRename = Boolean(task) && !isCopy;
     openDialog({
       title: isCopy ? "Дублировать задачу" : isRename ? "Переименовать задачу" : "Новая задача",
-      symbol: isCopy ? icon("copy-plus", "⊞") : isRename ? icon("pencil", "✎") : icon("plus", "+"),
+      symbol: isCopy ? icon("copy-plus") : isRename ? icon("pencil") : icon("plus"),
       content: `${projectContext(projectFor(project))}
         <div class="pfa-task-name">
           <input id="pfa-task-name" name="taskName" type="text" value="${html(task?.title || "")}" placeholder="Например, сверить список"
@@ -1227,7 +1527,7 @@
     const done = Object.values(state.lists).flat().filter(id => state.tasks[id].done);
     openDialog({
       title: "Перенести выполненные в историю",
-      symbol: icon("archive", "▤"),
+      symbol: icon("archive"),
       content: done.length ? taskNames(done) : "<p>Ни одна задача пока не отмечена выполненной</p>",
       label: "Перенести",
       source,
@@ -1265,7 +1565,7 @@
     if (!destinations.length) return;
     openDialog({
       title: "Перенести задачу",
-      symbol: icon("folder-input", "↪"),
+      symbol: icon("folder-input"),
       content: `<div class="pfa-transfer-summary">
           <strong>${html(task.title)}</strong>
           <p>Из проекта «${html(current.name)}»</p>
@@ -1306,7 +1606,7 @@
   function archive(group, id, source) {
     openDialog({
       title: "Удалить задачу?",
-      symbol: icon("trash-2", "🗑︎"),
+      symbol: icon("trash-2"),
       content: `${projectContext(projectFor(state.tasks[id].project))}
         <p>Файл «${html(state.tasks[id].title)}» переместится в архив проекта.</p>`,
       label: "В архив", danger: true, dismissOnBackdrop: true, source,
@@ -1322,7 +1622,7 @@
     const project = projectFor(id);
     openDialog({
       title: "Архивировать проект?",
-      symbol: icon("archive", "▤"),
+      symbol: icon("archive"),
       content: `${projectContext(project)}
         <p>Задачи из «Сегодня» и плана вернутся в очередь проекта. После архивации проект исчезнет из текущих задач.</p>`,
       label: "В архив", source,
@@ -1391,6 +1691,8 @@
         update();
         break;
       case backToTop: scrollToTop(control); break;
+      case "open-statistics": showStatistics(true); break;
+      case "close-statistics": showStatistics(false); break;
       case "create": namedTask({ project: id, source: control }); break;
       case "archive-project": archiveProject(id, control); break;
       case "move": move(group, taskId); break;
@@ -1548,6 +1850,7 @@
     if (globals && "widgetState" in globals && !dialog.open) {
       state = initialState(globals.widgetState);
       render();
+      if (!statisticsView.hidden) renderStatistics();
     }
   });
 

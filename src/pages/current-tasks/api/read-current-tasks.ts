@@ -9,12 +9,13 @@ import type { CurrentTask } from "../model/types";
 import { DIAGNOSTIC_COPY } from "./constants";
 import { emojiForProject, readProjectEmojis } from "./project-emojis";
 import { findSource } from "./source-note";
-import { readCachedTaskId } from "./task-note-id";
+import { readCachedTaskProperties } from "./task-note-id";
 
 const { missingProjectNote, missingTaskNote, invalidTaskId, unknownTaskProject } = DIAGNOSTIC_COPY;
 
 export async function readCurrentTasks(
   app: App,
+  onRelatedPath: (path: string) => void,
 ): Promise<TasksSnapshot | undefined> {
   const { vault } = app;
   const source = findSource(app);
@@ -33,6 +34,7 @@ export async function readCurrentTasks(
     const { file } = resolveLink(app, sourcePath, link);
     if (file) {
       const { path } = file;
+      onRelatedPath(path);
       const emoji = emojiForProject(projectEmojis, path);
       projects.set(projectFolder(path, sourcePath) ?? title, { title, path, emoji });
       return { ...group, notePath: path, projectEmoji: emoji };
@@ -46,7 +48,7 @@ export async function readCurrentTasks(
     task: CurrentTask,
     isToday: boolean,
   ): Promise<LinkedTask> {
-    const { link, line } = task;
+    const { link, line, completed: isCompleted } = task;
     if (!link) return task;
     const { file } = resolveLink(app, sourcePath, link);
     if (!file) {
@@ -54,20 +56,28 @@ export async function readCurrentTasks(
       return task;
     }
     const { path } = file;
+    onRelatedPath(path);
     const linked: LinkedTask = { ...task, notePath: path };
-    if (format === TASKS_FORMAT.legacy) return linked;
-
-    linked.id = await readCachedTaskId(vault, file);
-    if (!linked.id) diagnostics.push({ line, message: invalidTaskId });
+    const isCurrentFormat = format === TASKS_FORMAT.properties;
+    if (isCurrentFormat || isCompleted) {
+      const properties = await readCachedTaskProperties(vault, file);
+      if (properties?.completedAt) linked.completedAt = properties.completedAt;
+      if (isCurrentFormat) {
+        linked.id = properties?.id;
+        if (!linked.id) diagnostics.push({ line, message: invalidTaskId });
+      }
+    }
     if (isToday) {
       const folder = projectFolder(path, sourcePath);
       const project = folder && projects.get(folder);
       if (project) {
         const { title, path: projectPath, emoji } = project;
-        linked.project = title;
         linked.projectPath = projectPath;
-        linked.projectEmoji = emoji;
-      } else {
+        if (isCurrentFormat) {
+          linked.project = title;
+          linked.projectEmoji = emoji;
+        }
+      } else if (isCurrentFormat) {
         diagnostics.push({ line, message: unknownTaskProject });
       }
     }

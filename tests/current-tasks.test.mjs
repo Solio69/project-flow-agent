@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { build } from "esbuild";
 import {
   aliasedProjectHeading,
+  blankLegacyPeriod,
   brokenProjectHeading,
   legacyFormat,
   malformedActions,
@@ -70,6 +71,13 @@ test("перевёрнутый период получает диагности�
   assert.equal(period, expected.period);
   assert.equal(line, expected.diagnosticLine);
   assert.match(message, expected.diagnosticMessage);
+});
+
+test("для статистики различаются незаданный и некорректный старый период", () => {
+  const { missingHeading, invalidHeading, unclosedProperties } = blankLegacyPeriod;
+  assert.equal(parseCurrentTasks(missingHeading).isPeriodEmpty, true);
+  assert.equal(parseCurrentTasks(invalidHeading).isPeriodEmpty, false);
+  assert.equal(parseCurrentTasks(unclosedProperties).isPeriodEmpty, false);
 });
 
 test("оборванный заголовок проекта виден в диагностике", () => {

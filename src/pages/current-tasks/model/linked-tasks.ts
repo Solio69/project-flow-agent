@@ -3,6 +3,7 @@ import type { CurrentTask, CurrentTaskGroup, CurrentTasksDocument } from "./type
 export type LinkedTask = CurrentTask & {
   notePath?: string;
   id?: string;
+  completedAt?: string;
   project?: string;
   projectPath?: string;
   projectEmoji?: string;
