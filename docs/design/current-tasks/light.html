@@ -32,9 +32,6 @@
     <symbol id="pfa-icon-chart-column" viewBox="0 0 24 24">
       <path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>
     </symbol>
-    <symbol id="pfa-icon-arrow-left" viewBox="0 0 24 24">
-      <path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>
-    </symbol>
     <symbol id="pfa-icon-calendar-days" viewBox="0 0 24 24">
       <path d="M8 2v4"/><path d="M16 2v4"/><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M3 10h18"/><path d="M8 14h.01"/><path d="M12 14h.01"/><path d="M16 14h.01"/><path d="M8 18h.01"/><path d="M12 18h.01"/><path d="M16 18h.01"/>
     </symbol>
@@ -152,15 +149,7 @@
   </div>
   <section id="pfa-statistics-view" class="pfa-statistics" aria-labelledby="pfa-statistics-heading" hidden>
     <header class="pfa-stats-header">
-      <div class="pfa-stats-title">
-        <button type="button" class="pfa-tool-button cursor-interaction" data-action="close-statistics"
-          aria-label="К текущим задачам" data-tooltip="К текущим задачам" aria-controls="pfa-task-list-view">
-          <span class="pfa-icon" aria-hidden="true">
-            <svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#pfa-icon-arrow-left"/></svg>
-          </span>
-        </button>
-        <h1 id="pfa-statistics-heading" tabindex="-1">Статистика</h1>
-      </div>
+      <h1 id="pfa-statistics-heading" tabindex="-1">Статистика</h1>
       <p class="pfa-stats-period" data-statistics-period></p>
     </header>
     <div class="pfa-stats-charts" data-statistics-charts>
@@ -303,8 +292,6 @@
     gap: 12px;
     margin-bottom: 16px;
   }
-  #pfa-current-demo .pfa-stats-title { display: flex; align-items: center; gap: 6px; }
-  #pfa-current-demo .pfa-stats-title .pfa-icon { transform: translateY(calc(var(--pfa-heading-size) * .05)); }
   #pfa-current-demo .pfa-stats-period { text-align: end; text-wrap: balance; }
   #pfa-current-demo :is(.pfa-stats-period, .pfa-stats-caption) { color: var(--pfa-muted); font-size: 13px; }
   #pfa-current-demo .pfa-stats-charts { display: grid; gap: 12px; }
@@ -973,6 +960,10 @@
   const PIE_RADIUS = 126;
   const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
   const SCROLL_EVENT = "scroll";
+  const HISTORY_NAVIGATION_EVENT = "popstate";
+  const STATISTICS_HISTORY_STATE = { screen: "pfa-statistics" };
+  const UNUSED_HISTORY_TITLE = "";
+  const MANUAL_SCROLL_RESTORATION = "manual";
   const SCROLL_BEHAVIOR = { instant: "instant", smooth: "smooth" };
   const PASSIVE_SCROLL = { passive: true };
   const FOCUS_WITHOUT_SCROLL = { preventScroll: true };
@@ -1274,6 +1265,8 @@
   let taskListScroll = TOP_SCROLL_OFFSET;
 
   function showStatistics(isOpen) {
+    const isStatisticsVisible = !statisticsView.hidden;
+    if (isOpen === isStatisticsVisible) return;
     if (isOpen) {
       taskListScroll = window.scrollY;
       renderStatistics();
@@ -1283,7 +1276,9 @@
     root.setAttribute("aria-labelledby", isOpen ? statisticsHeading.id : heading.id);
     const focus = isOpen ? statisticsHeading : buttonForAction("open-statistics");
     focus.focus(FOCUS_WITHOUT_SCROLL);
-    window.scrollTo({ top: isOpen ? TOP_SCROLL_OFFSET : taskListScroll, behavior: instant });
+    const scrollTop = isOpen ? TOP_SCROLL_OFFSET : taskListScroll;
+    bottomRail.hidden = scrollTop <= TOP_SCROLL_OFFSET;
+    window.scrollTo({ top: scrollTop, behavior: instant });
     syncBackToTop();
   }
 
@@ -1708,8 +1703,10 @@
         update();
         break;
       case backToTop: scrollToTop(control); break;
-      case "open-statistics": showStatistics(true); break;
-      case "close-statistics": showStatistics(false); break;
+      case "open-statistics":
+        window.history.pushState(STATISTICS_HISTORY_STATE, UNUSED_HISTORY_TITLE);
+        showStatistics(true);
+        break;
       case "create": namedTask({ project: id, source: control }); break;
       case "archive-project": archiveProject(id, control); break;
       case "move": move(group, taskId); break;
@@ -1877,7 +1874,12 @@
   });
 
   window.addEventListener(SCROLL_EVENT, syncBackToTop, PASSIVE_SCROLL);
+  window.history.scrollRestoration = MANUAL_SCROLL_RESTORATION;
+  window.addEventListener(HISTORY_NAVIGATION_EVENT, ({ state: navigationState }) => {
+    showStatistics(navigationState?.screen === STATISTICS_HISTORY_STATE.screen);
+  });
   render();
+  showStatistics(window.history.state?.screen === STATISTICS_HISTORY_STATE.screen);
   syncBackToTop();
 })();
 </script>

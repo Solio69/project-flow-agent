@@ -1767,7 +1767,7 @@ test("ссылки учитывают закрепление, модификат
 test("история вкладки возвращает из статистики сначала к задачам, затем к предыдущей заметке", async () => {
   const fixture = await createCurrentTasksFixture();
   const { controls, mounts, note, writes, ribbonClick } = fixture;
-  const { heading, firstListPosition, nextListPosition } = statisticsNavigation;
+  const { heading, backButton, firstListPosition, nextListPosition } = statisticsNavigation;
   controls.markdown = propertyTasks;
   await ribbonClick();
   const leaf = fixture.activeLeaf;
@@ -1782,6 +1782,7 @@ test("история вкладки возвращает из статистик
   await current().onOpenStatistics?.();
   assert.equal(leaf.history.length, 2, "переход в статистику добавляет список в историю вкладки");
   assert.match(mounts.at(-1).markup, heading);
+  assert.doesNotMatch(mounts.at(-1).markup, backButton, "в статистике нет отдельной стрелки");
   await leaf.goBack();
   assert.equal(leaf.view, listView, "список остаётся в той же вкладке и сохраняет экземпляр React");
   assert.doesNotMatch(mounts.at(-1).markup, heading);
@@ -1790,48 +1791,42 @@ test("история вкладки возвращает из статистик
   listView.contentEl.scrollTop = nextListPosition;
   await leaf.goForward();
   assert.match(mounts.at(-1).markup, heading);
-  await current().onBackFromStatistics();
+  await leaf.goBack();
   assert.doesNotMatch(mounts.at(-1).markup, heading);
   assert.equal(current().statisticsReturnScroll, nextListPosition);
-  assert.equal(leaf.history.length, 1, "стрелка на экране использует шаг истории");
+  assert.equal(leaf.history.length, 1, "штатный возврат использует один шаг истории");
 
   await leaf.goBack();
   assert.equal(leaf.getViewState().state.file, note.path);
   assert.deepEqual(writes, []);
 });
 
-test("восстановленная из истории статистика возвращает на прежнюю позицию списка", async (t) => {
+test("восстановленная из истории статистика возвращает на прежнюю позицию списка", async () => {
   const { heading, firstListPosition } = statisticsNavigation;
-  for (const useScreenArrow of [false, true]) {
-    const label = useScreenArrow ? "экранная стрелка" : "штатный шаг назад";
-    await t.test(label, async () => {
-      const fixture = await createCurrentTasksFixture();
-      const { controls, mounts, note, projectNote, ribbonClick } = fixture;
-      controls.markdown = propertyTasks;
-      await ribbonClick();
-      const leaf = fixture.activeLeaf;
-      const { type } = leaf.getViewState();
-      await leaf.openFile(note);
-      await leaf.setViewState({ type });
-      const firstView = leaf.view;
-      firstView.contentEl.scrollTop = firstListPosition;
-      await mounts.at(-1).element.props.onOpenStatistics();
-      await leaf.openFile(projectNote);
-      await leaf.goBack();
-      assert.notEqual(leaf.view, firstView);
-      assert.match(mounts.at(-1).markup, heading);
+  const fixture = await createCurrentTasksFixture();
+  const { controls, mounts, note, projectNote, ribbonClick } = fixture;
+  controls.markdown = propertyTasks;
+  await ribbonClick();
+  const leaf = fixture.activeLeaf;
+  const { type } = leaf.getViewState();
+  await leaf.openFile(note);
+  await leaf.setViewState({ type });
+  const firstView = leaf.view;
+  firstView.contentEl.scrollTop = firstListPosition;
+  await mounts.at(-1).element.props.onOpenStatistics();
+  await leaf.openFile(projectNote);
+  await leaf.goBack();
+  assert.notEqual(leaf.view, firstView);
+  assert.match(mounts.at(-1).markup, heading);
 
-      if (useScreenArrow) await mounts.at(-1).element.props.onBackFromStatistics();
-      else await leaf.goBack();
-      assert.doesNotMatch(mounts.at(-1).markup, heading);
-      assert.equal(mounts.at(-1).element.props.statisticsReturnScroll, firstListPosition);
-      await leaf.goBack();
-      assert.equal(leaf.getViewState().state.file, note.path);
-    });
-  }
+  await leaf.goBack();
+  assert.doesNotMatch(mounts.at(-1).markup, heading);
+  assert.equal(mounts.at(-1).element.props.statisticsReturnScroll, firstListPosition);
+  await leaf.goBack();
+  assert.equal(leaf.getViewState().state.file, note.path);
 });
 
-test("стрелка из статистики без истории открывает список в той же вкладке", async () => {
+test("сохранённое состояние статистики без истории открывает список в той же вкладке", async () => {
   const fixture = await createCurrentTasksFixture();
   const { controls, mounts, ribbonClick, workspace } = fixture;
   const { heading } = statisticsNavigation;
@@ -1841,12 +1836,15 @@ test("стрелка из статистики без истории откры�
   const { type, state } = fixture.activeLeaf.getViewState();
   const otherLeaf = workspace.getLeaf("tab");
   await otherLeaf.setViewState({ type, state });
-  assert.match(mounts.at(-1).markup, heading);
-
-  await mounts.at(-1).element.props.onBackFromStatistics();
   assert.doesNotMatch(mounts.at(-1).markup, heading);
+  assert.match(mounts.at(-1).markup, statisticsButton);
   assert.equal(otherLeaf.history.length, 0);
   assert.deepEqual(fixture.activeLeaf.getViewState().state, state);
+
+  await mounts.at(-1).element.props.onOpenStatistics();
+  assert.match(mounts.at(-1).markup, heading);
+  await otherLeaf.goBack();
+  assert.doesNotMatch(mounts.at(-1).markup, heading);
 });
 
 test("нажатие колёсиком по ссылке открывает новую вкладку", async () => {

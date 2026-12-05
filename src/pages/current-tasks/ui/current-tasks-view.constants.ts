@@ -1,6 +1,7 @@
 import { CURRENT_TASKS_FILENAME } from "../model/current-tasks.constants";
 
 export const STATISTICS_SCREEN = "statistics";
+export const RESTORING_STATISTICS_SCREEN = "restoring-statistics";
 
 export const ERROR_COPY = {
   statisticsNavigationFailed: "Не удалось переключить экран статистики.",

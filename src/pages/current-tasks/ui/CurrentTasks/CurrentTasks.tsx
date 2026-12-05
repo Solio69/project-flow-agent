@@ -51,7 +51,7 @@ function focusCreatedTask(control: HTMLButtonElement, path: string, selector?: s
 export function CurrentTasks({
   title, state, preferences: { get, subscribe, setCompletedVisible, setProjectsCollapsed }, scrollContainer, onChangePeriod,
   onOpenNote, onOpenSource, onSetCompleted, onMoveTask, onReorderTask, onCreateTask, onRenameTask, onTransferTask, onArchiveTask,
-  onCopyTaskPath, onDuplicateTask, isStatisticsOpen, statisticsReturnScroll, onOpenStatistics, onBackFromStatistics,
+  onCopyTaskPath, onDuplicateTask, isStatisticsOpen, statisticsReturnScroll, onOpenStatistics,
 }: {
   title: string;
   state: CurrentTasksState;
@@ -60,7 +60,6 @@ export function CurrentTasks({
   isStatisticsOpen: boolean;
   statisticsReturnScroll?: number;
   onOpenStatistics: () => void;
-  onBackFromStatistics: () => void;
   onOpenNote: OpenNote;
   onOpenSource: () => Promise<void>;
   onChangePeriod?: ChangePeriod;
@@ -88,7 +87,6 @@ export function CurrentTasks({
   const statisticsButton = useRef<HTMLButtonElement>(null);
   const statisticsHeading = useRef<HTMLHeadingElement>(null);
   const statisticsId = useId();
-  const listId = useId();
   const transferFocus = useRef<TaskActionFocus | null>(null);
   const screen = useRef<HTMLElement>(null);
   const pageHeading = useRef<HTMLHeadingElement>(null);
@@ -267,7 +265,7 @@ export function CurrentTasks({
 
   return (
     <section className="pfa-current-tasks" ref={screen}>
-      <div id={listId} hidden={isStatisticsOpen}>
+      <div hidden={isStatisticsOpen}>
         <header className="pfa-page-heading">
           <h2 ref={pageHeading} tabIndex={OMIT_FROM_TAB_ORDER}>
             <NoteLink note={sourceNote} onOpenNote={onOpenSource} />
@@ -288,8 +286,6 @@ export function CurrentTasks({
           <TaskStatistics
             document={isReady ? state.document : undefined}
             headingRef={statisticsHeading}
-            listId={listId}
-            onBack={onBackFromStatistics}
           />
         )}
       </div>
