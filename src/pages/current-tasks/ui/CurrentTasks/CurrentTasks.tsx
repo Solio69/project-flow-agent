@@ -7,6 +7,7 @@ import { BackToTop } from "../BackToTop";
 import { NoteLink, type OpenNote } from "../NoteLink";
 import { RenameTaskDialog, type RenameSelection, type RequestRenameTask } from "../dialogs/RenameTaskDialog";
 import { TaskArchiveDialog, type RequestArchiveTask } from "../dialogs/TaskArchiveDialog";
+import { DisbandTodayDialog } from "../dialogs/DisbandTodayDialog";
 import { TaskTransferDialog, type RequestTransferTask } from "../dialogs/TaskTransferDialog";
 import type { ViewPreferences } from "../../model/view-preferences";
 import type { ArchiveReceipt, ArchiveSelection, ArchiveTask } from "../../model/task-archive";
@@ -17,7 +18,7 @@ import type { CopyTaskPath } from "../../model/task-note-path";
 import { canRestoreTaskFocus, focusTaskControl, focusTaskElement } from "../task-focus";
 import { PANEL_TITLE_SELECTOR, TASK_MENU_TRIGGER_SELECTOR, TASK_PANEL_SELECTOR, TASK_ROW_PATH_SELECTOR } from "../task-focus.constants";
 import type { ReorderTask } from "../../model/task-reorder";
-import type { MoveTask } from "../../model/task-move";
+import type { DisbandToday, MoveTask } from "../../model/task-move";
 import type { ChangePeriod } from "../../model/task-period";
 import type { RenameTask } from "../../model/task-rename";
 import type { TransferReceipt, TransferSelection, TransferTask } from "../../model/task-transfer";
@@ -51,7 +52,7 @@ function focusCreatedTask(control: HTMLButtonElement, path: string, selector?: s
 export function CurrentTasks({
   title, state, preferences: { get, subscribe, setCompletedVisible, setProjectsCollapsed }, scrollContainer, onChangePeriod,
   onOpenNote, onOpenSource, onSetCompleted, onMoveTask, onReorderTask, onCreateTask, onRenameTask, onTransferTask, onArchiveTask,
-  onCopyTaskPath, onDuplicateTask, isStatisticsOpen, statisticsReturnScroll, onOpenStatistics,
+  onCopyTaskPath, onDuplicateTask, onDisbandToday, isStatisticsOpen, statisticsReturnScroll, onOpenStatistics,
 }: {
   title: string;
   state: CurrentTasksState;
@@ -72,6 +73,7 @@ export function CurrentTasks({
   onArchiveTask?: ArchiveTask;
   onCopyTaskPath?: CopyTaskPath;
   onDuplicateTask?: DuplicateTask;
+  onDisbandToday?: DisbandToday;
 }) {
   const { showCompleted: isCompletedVisible, collapsedProjects } = useSyncExternalStore(subscribe, get, get);
   const [createProject, setCreateProject] = useState<CreateTaskProject>();
@@ -80,6 +82,8 @@ export function CurrentTasks({
   const [duplicateFocus, setDuplicateFocus] = useState<CreateFocus & TaskControlFocus>();
   const [renameSelection, setRenameSelection] = useState<RenameSelection>();
   const [archiveSelection, setArchiveSelection] = useState<ArchiveSelection>();
+  const [isDisbandDialogOpen, setIsDisbandDialogOpen] = useState(false);
+  const disbandFocus = useRef<TaskControlFocus | null>(null);
   const taskActionFocus = useRef<TaskActionFocus | null>(null);
   const [transferSelection, setTransferSelection] = useState<TransferSelection>();
   const [lastTransfer, setLastTransfer] = useState<TransferReceipt>();
@@ -136,6 +140,22 @@ export function CurrentTasks({
   const requestDuplicateTask: RequestDuplicateTask | undefined = onDuplicateTask
     ? (selection, control) => setDuplicateSelection({ ...selection, ...getTaskActionFocus(control) })
     : undefined;
+  const requestDisbandToday = onDisbandToday
+    ? (control: HTMLButtonElement) => {
+      disbandFocus.current = getTaskActionFocus(control);
+      setIsDisbandDialogOpen(true);
+    }
+    : undefined;
+
+  useLayoutEffect(() => {
+    const { current: pending } = disbandFocus;
+    if (isDisbandDialogOpen || !pending) return;
+    disbandFocus.current = null;
+    const { control, panel } = pending;
+    if (!canRestoreTaskFocus(control) || focusTaskControl(control, FOCUS_WITHOUT_SCROLL)) return;
+    if (!focusTaskElement(panel?.querySelector<HTMLHeadingElement>(PANEL_TITLE_SELECTOR), FOCUS_WITHOUT_SCROLL))
+      focusTaskElement(pageHeading.current, FOCUS_WITHOUT_SCROLL);
+  }, [isDisbandDialogOpen]);
 
   useLayoutEffect(() => {
     if (duplicateSelection || !duplicateFocus) return;
@@ -249,6 +269,7 @@ export function CurrentTasks({
           onRequestArchiveTask={requestArchiveTask}
           onRequestDuplicateTask={requestDuplicateTask}
           onCopyTaskPath={onCopyTaskPath}
+          onRequestDisbandToday={requestDisbandToday}
           lastTransfer={lastTransfer}
           onOpenStatistics={onOpenStatistics}
           statisticsId={statisticsId}
@@ -301,6 +322,9 @@ export function CurrentTasks({
       )}
       {archiveSelection && (
         <TaskArchiveDialog selection={archiveSelection} archiveTask={onArchiveTask} onClose={closeArchiveDialog} />
+      )}
+      {isDisbandDialogOpen && (
+        <DisbandTodayDialog disbandToday={onDisbandToday} onClose={() => setIsDisbandDialogOpen(false)} />
       )}
     </section>
   );

@@ -112,7 +112,7 @@ export async function moveTaskFileAndUpdateList(
   if (linked !== file && !isExpectedUnresolvedLink) throw new TaskEditError(taskChanged);
   if (!isListUpdateOnly && vault.getAbstractFileByPath(taskPath)) throw new TaskEditError(occupiedPath);
   const prepared = rewriteTaskLink(sourceMarkdown, row, taskPath);
-  const hasOnlyTaskLinkChanges = captureTaskLinkChanges(app, sourcePath, sourceMarkdown, file);
+  const hasOnlyTaskLinkChanges = captureTaskLinkChanges(app, sourcePath, sourceMarkdown, new Set([file]));
   const referenceMatchesFile = (link: string) => matchesTaskFile(app, sourcePath, link, file);
   const isAtPath = (path: string) => file.path === path && vault.getFileByPath(path) === file;
   let nextMarkdown = editList(prepared.markdown, prepared.task);

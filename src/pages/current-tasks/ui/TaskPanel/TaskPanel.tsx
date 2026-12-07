@@ -6,6 +6,7 @@ import {
 } from "react";
 import {
   BUTTON_TYPE,
+  DIALOG_POPUP,
   OMIT_FROM_TAB_ORDER,
   TRUE_STRING,
 } from "../../../../shared/lib/dom";
@@ -14,6 +15,7 @@ import { LABEL_SEPARATOR } from "../../../../shared/lib";
 import type { RequestCreateTask, RequestDuplicateTask } from "../dialogs/CreateTaskDialog";
 import { NoteLink, type OpenNote } from "../NoteLink";
 import { ProjectIcon } from "../ProjectIcon";
+import { CopyNotePathButton } from "../CopyNotePathButton";
 import type { RequestRenameTask } from "../dialogs/RenameTaskDialog";
 import type { RequestArchiveTask } from "../dialogs/TaskArchiveDialog";
 import type { RequestTransferTask } from "../dialogs/TaskTransferDialog";
@@ -34,6 +36,7 @@ import {
 import type { ReorderTask } from "../../model/task-reorder";
 import { describeTaskProjects } from "../../model/task-projects";
 import type { CopyTaskPath } from "../../model/task-note-path";
+import { DISBAND_TODAY_COPY, RETURN_TO_PROJECT_ICON } from "../../model/task-move";
 import {
   COPY,
   ENABLED_TASK_CONTROL,
@@ -51,6 +54,7 @@ const {
   collapse,
   expand,
   archive,
+  copyPath,
 } = COPY;
 const { chevron, archive: archiveIcon } = ICONS;
 
@@ -81,6 +85,7 @@ export function TaskPanel({
   onRequestArchiveTask,
   onRequestDuplicateTask,
   onCopyTaskPath,
+  onRequestDisbandToday,
   projectGroups,
 }: {
   group: LinkedTaskGroup;
@@ -99,6 +104,7 @@ export function TaskPanel({
   onRequestArchiveTask?: RequestArchiveTask;
   onRequestDuplicateTask?: RequestDuplicateTask;
   onCopyTaskPath?: CopyTaskPath;
+  onRequestDisbandToday?: (control: HTMLButtonElement) => void;
   projectGroups: LinkedTaskGroup[];
 }) {
   const { kind, title, tasks, notePath, link, projectEmoji } = group;
@@ -137,7 +143,12 @@ export function TaskPanel({
           )
       : undefined;
   const archiveLabel = `${archive}${quotedTitle}`;
+  const copyLabel = `${copyPath}${quotedTitle}`;
+  const isDisbandAvailable = Boolean(tasks.length && onRequestDisbandToday);
   const taskOccurrences = new Map<string, number>();
+  const requestDisband: MouseEventHandler<HTMLButtonElement> | undefined = isDisbandAvailable
+    ? ({ currentTarget }) => onRequestDisbandToday?.(currentTarget)
+    : undefined;
   function rememberCompletionFocus(control: HTMLInputElement) {
     if (isCompletedVisible || !hasTaskControlFocus(control)) return;
     const position = enabledTaskControls(listRef.current).indexOf(control);
@@ -275,6 +286,19 @@ export function TaskPanel({
     );
   }
 
+  function renderTodayControls() {
+    return (
+      <div className="pfa-disband-today">
+        <ActionButton
+          label={DISBAND_TODAY_COPY.action}
+          icon={RETURN_TO_PROJECT_ICON}
+          aria-haspopup={DIALOG_POPUP}
+          onClick={requestDisband}
+        />
+      </div>
+    );
+  }
+
   function renderProjectLead() {
     return (
       <>
@@ -305,8 +329,9 @@ export function TaskPanel({
         {!isToday && renderProjectLead()}
         <h3 tabIndex={OMIT_FROM_TAB_ORDER}>
           <NoteLink note={group} onOpenNote={onOpenNote} />
+          {!isToday && <CopyNotePathButton label={copyLabel} note={group} onCopyPath={onCopyTaskPath} />}
         </h3>
-        {!isToday && renderProjectControls()}
+        {isToday ? renderTodayControls() : renderProjectControls()}
       </header>
       <div className="pfa-panel-content" id={listId} hidden={!isExpanded}>
         {renderList()}

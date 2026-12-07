@@ -2,7 +2,7 @@ import { ItemView, Notice, type ViewStateResult, type WorkspaceLeaf } from "obsi
 import { createRoot, type Root } from "react-dom/client";
 import { isFiniteNumber, isRecord } from "../../../shared/lib";
 import { CurrentTasks } from "./CurrentTasks";
-import type { ViewPreferences } from "../model/view-preferences";
+import { collectTaskPanels, type ViewPreferences } from "../model/view-preferences";
 import { ERROR_COPY, RESTORING_STATISTICS_SCREEN, STATISTICS_SCREEN } from "./current-tasks-view.constants";
 import { CURRENT_TASKS_TITLE, CURRENT_TASKS_VIEW, LIST_KEY_SEPARATOR } from "../model/current-tasks.constants";
 import {
@@ -10,6 +10,7 @@ import {
   changeTaskPeriod,
   copyTaskPath,
   createCurrentTask,
+  disbandToday,
   duplicateCurrentTask,
   moveCurrentTask,
   openCurrentTasksSource,
@@ -26,7 +27,7 @@ import type { SetCompleted } from "../model/task-completion";
 import { PartialTaskCreation, TASK_CREATE_COPY, type CreateTask, type CreatedTaskReceipt, type CreateTaskResult } from "../model/task-create";
 import { DUPLICATE_TASK_COPY, type DuplicateTask } from "../model/task-duplicate";
 import { isEditableList, TaskEditError } from "../model/task-edit";
-import type { MoveTask } from "../model/task-move";
+import { DISBAND_TODAY_COPY, type DisbandToday, type MoveTask } from "../model/task-move";
 import { NOTE_PATH_COPY, type CopyTaskPath } from "../model/task-note-path";
 import { PERIOD_WRITE_COPY, type ChangePeriod, type PeriodChangeResult } from "../model/task-period";
 import { RenameTaskSourceChanged, TASK_RENAME_COPY, type RenameTask, type RenameTaskResult } from "../model/task-rename";
@@ -39,7 +40,7 @@ const { loading, error: errorState, ready } = CURRENT_TASKS_STATE;
 const {
   sourceMissing, sourceUnreadable, noteOpenFailed, readLog, openLog, periodLog, copyPathLog, duplicateLog,
   completionLog, completionFailed, moveLog, moveFailed, reorderLog, reorderFailed, createLog, renameLog, transferLog, archiveLog,
-  statisticsNavigationFailed, statisticsNavigationLog,
+  statisticsNavigationFailed, statisticsNavigationLog, disbandLog,
 } = ERROR_COPY;
 const { failed: createFailed, busy } = TASK_CREATE_COPY;
 const { failed: renameFailed } = TASK_RENAME_COPY;
@@ -48,11 +49,13 @@ const { failed: archiveFailed } = TASK_ARCHIVE_COPY;
 const { failed: periodFailed, staleDraft } = PERIOD_WRITE_COPY;
 const { success: copiedPath, failed: copyPathFailed } = NOTE_PATH_COPY;
 const { success: duplicated, failed: duplicateFailed } = DUPLICATE_TASK_COPY;
+const { success: disbanded, failed: disbandFailed } = DISBAND_TODAY_COPY;
 
 type TaskEditHandlers = {
   onChangePeriod?: ChangePeriod;
   onSetCompleted?: SetCompleted;
   onMoveTask?: MoveTask;
+  onDisbandToday?: DisbandToday;
   onReorderTask?: ReorderTask;
   onCreateTask?: CreateTask;
   onRenameTask?: RenameTask;
@@ -266,6 +269,26 @@ export class CurrentTasksView extends ItemView {
       onMoveTask: (task) => this.runTaskEdit(
         state, () => moveCurrentTask(this.app, document, task), moveLog, moveFailed,
       ),
+      onDisbandToday: async () => {
+        const result = await this.withTaskEdit<Awaited<ReturnType<DisbandToday>>>(state, async () => {
+          try {
+            await disbandToday(this.app, document);
+            return { ok: true };
+          } catch (error) {
+            if (error instanceof TaskEditError) return { ok: false, message: error.message };
+            console.error(disbandLog, error);
+            return { ok: false, message: disbandFailed };
+          }
+        });
+        if (result?.ok) {
+          const { todayPanels, projectPanels } = collectTaskPanels(document.groups);
+          const paths = new Set(todayPanels.flatMap(({ group }) => group.tasks.map(({ projectPath }) => projectPath)));
+          const keys = projectPanels.filter(({ group }) => paths.has(group.notePath)).map(({ key }) => key);
+          void this.preferences.setProjectsCollapsed(keys, false);
+          new Notice(disbanded);
+        }
+        return result ?? { ok: false, message: busy };
+      },
       onReorderTask: (task, destinationLine) => this.runTaskEdit(
         state, () => reorderCurrentTask(this.app, document, task, destinationLine), reorderLog, reorderFailed,
       ),

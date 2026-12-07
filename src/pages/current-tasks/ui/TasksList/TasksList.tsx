@@ -92,6 +92,7 @@ export function TasksList({
   onRequestArchiveTask,
   onRequestDuplicateTask,
   onCopyTaskPath,
+  onRequestDisbandToday,
   lastTransfer,
   onOpenStatistics,
   statisticsId,
@@ -114,6 +115,7 @@ export function TasksList({
   onRequestArchiveTask?: RequestArchiveTask;
   onRequestDuplicateTask?: RequestDuplicateTask;
   onCopyTaskPath?: CopyTaskPath;
+  onRequestDisbandToday?: (control: HTMLButtonElement) => void;
   lastTransfer?: TransferReceipt;
   onOpenStatistics: () => void;
   statisticsId: string;
@@ -201,6 +203,7 @@ export function TasksList({
           onRequestArchiveTask={onRequestArchiveTask}
           onRequestDuplicateTask={onRequestDuplicateTask}
           onCopyTaskPath={onCopyTaskPath}
+          onRequestDisbandToday={onRequestDisbandToday}
           projectGroups={groups}
         />
       );

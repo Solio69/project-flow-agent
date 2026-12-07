@@ -22,6 +22,7 @@ export const ERROR_COPY = {
   completionFailed: "Не удалось изменить отметку выполнения. Список обновится.",
   moveLog: "Project Flow Agent: перенос текущей задачи",
   moveFailed: "Не удалось перенести задачу. Список обновится.",
+  disbandLog: "Project Flow Agent: расформирование «Сегодня»",
   reorderLog: "Project Flow Agent: перестановка текущей задачи",
   reorderFailed: "Не удалось изменить порядок задач. Список обновится.",
 };

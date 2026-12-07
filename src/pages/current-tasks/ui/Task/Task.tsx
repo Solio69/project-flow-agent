@@ -1,7 +1,8 @@
-import type { ChangeEvent, KeyboardEventHandler, MouseEvent, MouseEventHandler } from "react";
+import type { ChangeEvent, KeyboardEventHandler, MouseEventHandler } from "react";
 import { BUTTON_TYPE, CHECKBOX_TYPE, OMIT_FROM_TAB_ORDER, TRUE_STRING } from "../../../../shared/lib/dom";
 import { LABEL_COLON, LABEL_SEPARATOR, SPACE } from "../../../../shared/lib";
 import { ActionButton, Icon } from "../../../../shared/ui";
+import { CopyNotePathButton } from "../CopyNotePathButton";
 import { NoteLink, type OpenNote } from "../NoteLink";
 import { dayMonthText } from "../calendar-format";
 import { ProjectIcon } from "../ProjectIcon";
@@ -9,11 +10,12 @@ import { TaskActionsMenu } from "../TaskActionsMenu";
 import type { LinkedTask } from "../../model/linked-tasks";
 import type { SetCompleted } from "../../model/task-completion";
 import { isEditableTask, type EditableTask } from "../../model/task-edit";
-import { isTaskNotePath, NOTE_PATH_COPY, NOTE_PATH_ICON, type CopyTaskPath } from "../../model/task-note-path";
-import { COPY, ICONS, REORDER_KEY_SHORTCUTS, WORD_JOINER } from "./constants";
+import { RETURN_TO_PROJECT_ICON } from "../../model/task-move";
+import { NOTE_PATH_COPY, type CopyTaskPath } from "../../model/task-note-path";
+import { COPY, ICONS, REORDER_KEY_SHORTCUTS } from "./constants";
 
 const { checkbox, moveToToday, returnToProject, actions, reorder, reorderHint } = COPY;
-const { check, grip, up, down } = ICONS;
+const { check, grip, up } = ICONS;
 const { action } = NOTE_PATH_COPY;
 
 export type TaskFromButton = (task: EditableTask, control: HTMLButtonElement) => void;
@@ -48,7 +50,7 @@ export function Task({
   const moveAction = isToday ? returnToProject : moveToToday;
   const moveLabel = `${moveAction}${LABEL_SEPARATOR}${title}`;
   const actionsLabel = `${actions}${LABEL_SEPARATOR}${title}`;
-  const moveIcon = isToday ? down : up;
+  const moveIcon = isToday ? RETURN_TO_PROJECT_ICON : up;
   const move: MouseEventHandler<HTMLButtonElement> | undefined = editableTask && onMoveTask && !isCompleted
     ? ({ currentTarget }) => onMoveTask(editableTask, currentTarget)
     : undefined;
@@ -56,25 +58,8 @@ export function Task({
   const duplicate = bindAction(onDuplicateTask);
   const transfer = bindAction(onTransferTask);
   const archive = bindAction(onArchiveTask);
-  const isCopyAvailable = Boolean(onCopyTaskPath && isTaskNotePath(notePath));
   const copyLabel = `${action}${LABEL_SEPARATOR}${title}`;
   const completionDate = isCompleted && completedAt ? dayMonthText(completedAt) : undefined;
-
-  function copyNotePath({ currentTarget }: MouseEvent<HTMLButtonElement>) {
-    const { ownerDocument: { defaultView } } = currentTarget;
-    void onCopyTaskPath?.(task, defaultView?.navigator.clipboard);
-  }
-
-  function renderCopyPathButton() {
-    return (
-      <>
-        {WORD_JOINER}
-        <button type={BUTTON_TYPE} className="pfa-task-copy" onClick={copyNotePath} aria-label={copyLabel}>
-          <Icon name={NOTE_PATH_ICON} />
-        </button>
-      </>
-    );
-  }
 
   function bindAction(action?: TaskFromButton) {
     if (editableTask && action) return (control: HTMLButtonElement) => action(editableTask, control);
@@ -133,7 +118,7 @@ export function Task({
         <span className="pfa-task-title">
           <NoteLink note={task} onOpenNote={onOpenNote} draggable={isTitleDraggable} />
         </span>
-        {isCopyAvailable && renderCopyPathButton()}
+        <CopyNotePathButton label={copyLabel} note={task} onCopyPath={onCopyTaskPath} />
         {completionDate && (
           <>
             <span className="pfa-done-date-prefix">{checkbox}{SPACE}</span>

@@ -223,6 +223,7 @@
     --pfa-menu-shadow: #382d451e;
     --pfa-dialog-shadow: #382d4529;
     --pfa-circle-size: 34px;
+    --pfa-row-action-gap: 10px;
     --pfa-panel-inset: 12px;
     --pfa-grip-width: 20px;
     --pfa-page-inset: clamp(12px, 3vw, 24px);
@@ -598,7 +599,8 @@
     border-radius: 13px 13px 0 0;
     background: color-mix(in srgb, var(--pfa-project, var(--pfa-border)) 29%, var(--pfa-surface));
   }
-  #pfa-current-demo .pfa-panel-head h2 { flex: 1; }
+  #pfa-current-demo .pfa-panel-head h2 { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
+  #pfa-current-demo .pfa-panel-head .pfa-copy-tail .pfa-title { display: inline; padding-inline: 0; }
   #pfa-current-demo .pfa-panel:has(> .pfa-project-tasks[hidden]) > .pfa-panel-head {
     border-bottom: 0;
     border-radius: 13px;
@@ -633,7 +635,9 @@
     border-radius: 0 0 13px 13px;
   }
   #pfa-current-demo .pfa-today .pfa-row { --pfa-row-accent: var(--pfa-remaining); }
-  #pfa-current-demo .pfa-row-actions { display: flex; align-items: center; flex: none; gap: 10px; }
+  #pfa-current-demo .pfa-row-actions { display: flex; align-items: center; flex: none; gap: var(--pfa-row-action-gap); }
+  #pfa-current-demo .pfa-disband-today { margin-inline-end: calc(var(--pfa-circle-size) + var(--pfa-row-action-gap)); }
+  #pfa-current-demo .pfa-disband-today[aria-disabled="true"] { opacity: .55; cursor: default; }
   #pfa-current-demo .pfa-row:has(:focus-visible) { background: var(--pfa-row-highlight); }
   #pfa-current-demo .pfa-row-actions .pfa-button:is(:focus-visible, :active) { background: var(--pfa-control-hover); }
   #pfa-current-demo .pfa-row.is-done .pfa-title { color: var(--pfa-muted); }
@@ -822,6 +826,13 @@
   }
   #pfa-current-demo .pfa-dialog h2 { flex: 1; font-size: 16px; overflow-wrap: anywhere; }
   #pfa-current-demo .pfa-dialog-body { padding: 14px; }
+  #pfa-current-demo .pfa-clipboard-buffer {
+    position: absolute;
+    inset: 0 auto auto 0;
+    inline-size: 1px;
+    block-size: 1px;
+    opacity: 0;
+  }
   #pfa-current-demo .pfa-dialog footer {
     display: flex;
     flex-wrap: wrap;
@@ -927,8 +938,7 @@
     #pfa-current-demo .pfa-calendar-day:hover { border-color: var(--pfa-ui-accent); }
     #pfa-current-demo .pfa-row:hover { background: var(--pfa-row-highlight); }
     #pfa-current-demo .pfa-title:hover { text-decoration-line: underline; }
-    #pfa-current-demo .pfa-copy-inline:hover { background: var(--pfa-control-hover); }
-    #pfa-current-demo :is(.pfa-grip, .pfa-disclosure):hover { background: color-mix(in srgb, var(--pfa-row-accent, var(--pfa-project)) 28%, var(--pfa-surface)); }
+    #pfa-current-demo :is(.pfa-grip, .pfa-disclosure, .pfa-copy-inline):hover { background: color-mix(in srgb, var(--pfa-row-accent, var(--pfa-project)) 28%, var(--pfa-surface)); }
   }
   @media (prefers-reduced-motion: no-preference) {
     #pfa-current-demo :is(.pfa-button, .pfa-row, .pfa-grip, .pfa-disclosure, .pfa-title, .pfa-menu button) {
@@ -937,11 +947,10 @@
     #pfa-current-demo .pfa-disclosure .pfa-icon { transition: transform 140ms ease; }
   }
   @media (max-width: 410px) {
-    #pfa-current-demo { --pfa-panel-inset: 8px; }
+    #pfa-current-demo { --pfa-panel-inset: 8px; --pfa-row-action-gap: 6px; }
     #pfa-current-demo .pfa-button { padding-inline: 7px; }
     #pfa-current-demo .pfa-circle { padding: 0; }
     #pfa-current-demo .pfa-row { gap: 5px; }
-    #pfa-current-demo .pfa-row-actions { gap: 6px; }
     #pfa-current-demo .pfa-project-emoji { font-size: 15px; }
   }
   @media (pointer: coarse) {
@@ -1036,7 +1045,7 @@
     start: "2026-11-23", end: "2026-11-29", nextId: 9,
     projectOrder: projects.map(project => project.id),
     collapsedProjects: [],
-    lists: { today: [1, 2], blog: [3, 4], agent: [5, 6], act: [7, 8] },
+    lists: { today: [1, 5, 3], blog: [4], agent: [6, 2], act: [7, 8] },
     tasks: {
       1: { project: "blog", title: "Разложить текст на кадры", done: false },
       2: { project: "agent", title: "Проверить сборку", done: true, completedAt: "2026-11-29" },
@@ -1189,6 +1198,7 @@
     const project = projectFor(id);
     const collapsed = state.collapsedProjects.includes(id);
     const contentId = `pfa-project-tasks-${id}`;
+    const lastWord = Math.max(0, project.name.search(/\S+$/));
     return `<section class="pfa-panel" aria-label="${html(project.name)}" style="--pfa-project:var(--pfa-${project.id})"
         data-item-group="projects" data-item-id="${id}">
       <header class="pfa-panel-head">
@@ -1196,7 +1206,11 @@
           aria-label="Список задач проекта «${html(project.name)}»" aria-controls="${contentId}" aria-expanded="${!collapsed}"
           data-tooltip="Свернуть или развернуть задачи">${icon("chevron-right")}</button>
         ${projectEmoji(project)}
-        <h2><span class="pfa-title">${html(project.name)}</span></h2>
+        <h2><span class="pfa-title">${html(project.name.slice(0, lastWord))}</span><span class="pfa-copy-tail">
+          <span class="pfa-title">${html(project.name.slice(lastWord))}</span>
+          <button type="button" class="pfa-copy-inline cursor-interaction" data-action="copy-project-path" data-id="${id}"
+            aria-label="Скопировать путь к файлу проекта «${html(project.name)}»" data-tooltip="Скопировать путь к файлу проекта">${icon("copy")}</button>
+        </span></h2>
         <button type="button" class="pfa-button pfa-circle pfa-plus cursor-interaction"
           data-action="create" data-id="${id}" aria-label="Новая задача: ${html(project.name)}">${icon("plus")}</button>
         <button type="button" class="pfa-button pfa-circle cursor-interaction" data-action="archive-project" data-id="${id}"
@@ -1215,6 +1229,11 @@
     lists.innerHTML = `<section class="pfa-panel pfa-today" aria-labelledby="pfa-today-heading">
       <header class="pfa-panel-head">
         <h2 id="pfa-today-heading">Сегодня</h2>
+        <button type="button" class="pfa-button pfa-circle pfa-disband-today cursor-interaction"
+          data-action="disband-today" aria-label="Расформировать «Сегодня»" data-tooltip="Расформировать «Сегодня»"
+          aria-haspopup="dialog" aria-disabled="${state.lists.today.length === 0}">
+          ${icon("arrow-down")}
+        </button>
       </header>
       ${taskList("today")}
     </section>${state.projectOrder.map(projectPanel).join("")}`;
@@ -1635,6 +1654,72 @@
     });
   }
 
+  function disbandToday(source) {
+    if (!state.lists.today.length) return;
+    openDialog({
+      title: "Расформировать «Сегодня»?",
+      symbol: icon("arrow-down"),
+      content: "<p>Задачи из «Сегодня» вернутся в начало очередей своих проектов.</p>",
+      label: "Расформировать",
+      danger: true,
+      dismissOnBackdrop: true,
+      source,
+      onSubmit() {
+        const today = state.lists.today;
+        const affected = new Set(today.map(taskId => state.tasks[taskId].project));
+        for (const project of affected) {
+          const returned = today.filter(taskId => state.tasks[taskId].project === project);
+          state.lists[project] = [...returned, ...state.lists[project]];
+        }
+        state.lists.today = [];
+        state.collapsedProjects = state.collapsedProjects.filter(project => !affected.has(project));
+        update("Задачи возвращены в начало очередей");
+      }
+    });
+  }
+
+  function trySelectionCopy(path) {
+    const buffer = document.createElement("textarea");
+    buffer.className = "pfa-clipboard-buffer";
+    buffer.value = path;
+    buffer.readOnly = true;
+    root.append(buffer);
+    buffer.select();
+    try {
+      return document.execCommand("copy");
+    } catch {
+      return false;
+    } finally {
+      buffer.remove();
+    }
+  }
+
+  async function copyProjectPath(id, source) {
+    const { name } = projectFor(id);
+    const path = `D:\\anastasiaStorage\\Проекты\\${name}\\${name}.md`;
+    try {
+      await navigator.clipboard.writeText(path);
+    } catch {
+      const isCopied = trySelectionCopy(path);
+      source.focus(FOCUS_WITHOUT_SCROLL);
+      if (!isCopied && !dialog.open) {
+        openDialog({
+          title: "Путь к файлу проекта",
+          symbol: icon("copy"),
+          content: `<label class="pfa-task-name">
+            <input name="projectPath" value="${html(path)}" readonly>
+            <span>Нажмите Ctrl+C, чтобы скопировать выделенный путь</span>
+          </label>`,
+          dismissOnBackdrop: true,
+          source
+        });
+        fields.querySelector("[name=projectPath]").select();
+      }
+      if (!isCopied) return;
+    }
+    flash("Путь к файлу проекта скопирован");
+  }
+
   function move(group, id) {
     removeFrom(group, id);
     const task = state.tasks[id];
@@ -1756,6 +1841,8 @@
         });
         break;
       case "copy-path": flash("Путь к заметке скопирован"); break;
+      case "copy-project-path": void copyProjectPath(id, control); break;
+      case "disband-today": disbandToday(control); break;
       case "move-project": transferTask(currentMenu.group, selectedId, currentMenu.trigger); break;
       case "queue":
         removeFrom(currentMenu.group, selectedId);

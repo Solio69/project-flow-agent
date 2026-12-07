@@ -181,6 +181,29 @@ const blogPanelsIntro = `${completionHeader}${[
   activeBlogRow,
 ].join("\r\n")}`;
 export const aliasedBlogTasks = `${blogPanelsIntro}\r\n${blogHeading}`;
+
+const archivedTodayRow = `- [x] [[${archiveTaskCase.taskPath}|Архивный черновик]]`;
+const secondTodayRow = `- [ ] [[${taskFileMove.workPath}|Вторая задача]]`;
+const blogTodayRow = "- [ ] [[Блог/Черновик блога|Черновик публикации]]";
+const projectAfterToday = "## [[Мастерская/Мастерская|Творчество]]";
+const existingProjectRow = "- [ ] [[Мастерская/project inbox/Готовая заметка]]";
+const originalBlogPath = "Блог/Черновик блога.md";
+const returnBlogPath = "Блог/project inbox/Черновик блога.md";
+const disbandHeader = `${completionHeader}${todayHeading}`;
+export const disbandTodayCase = {
+  before: [disbandHeader, archivedTodayRow, blogTodayRow, secondTodayRow, projectAfterToday, existingProjectRow, blogHeading].join("\r\n"),
+  after: [
+    disbandHeader, projectAfterToday, archivedTodayRow,
+    secondTodayRow.replace(taskFileMove.workPath, taskFileMove.inboxPath),
+    existingProjectRow, blogHeading, blogTodayRow.replace(originalBlogPath.slice(0, -3), returnBlogPath),
+  ].join("\r\n"),
+  archivedTitle: "Архивный черновик",
+  todayAction: /<button(?=[^>]*aria-label="Расформировать «Сегодня»")(?=[^>]*aria-haspopup="dialog")(?![^>]*disabled="")[^>]*>/u,
+  copiedProjectAction: /Творчество<\/a>[^<]*<button[^>]*aria-label="Скопировать путь к файлу проекта «Творчество»"/u,
+  copiedProjectPath: "D:\\Тестовое хранилище\\Проекты\\Мастерская\\Мастерская.md",
+  originalBlogPath,
+  returnBlogPath,
+};
 export const repeatedBlogPanels = `${aliasedBlogTasks}\r\n${editorialHeading}`;
 export const reorderedBlogPanels = `${blogPanelsIntro}\r\n${editorialHeading}\r\n${blogHeading}`;
 

@@ -7,6 +7,7 @@ export const COPY = {
   collapse: "Свернуть список проекта",
   expand: "Развернуть список проекта",
   archive: "Архивировать проект",
+  copyPath: "Скопировать путь к файлу проекта",
 };
 
 export const ICONS = { chevron: "chevron-right", archive: "trash-2" } as const;

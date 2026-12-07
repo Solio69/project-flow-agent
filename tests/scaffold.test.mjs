@@ -17,7 +17,7 @@ import {
   createTaskAlreadyToday, createTaskMarkdown, danglingCreateTaskMarkdown, danglingHeadingTaskMarkdown, duplicateCases,
   aliasedBlogTasks, ambiguousCompletion, ambiguousMoveCases, completedBeforeAnnotation, completedMove, completionAcrossAnnotation, completionAlongsideAnnotation,
   completionArchiveRoundTrip, completionBeforeBrokenHeading, completionCases, completionOrderCases, completionWithOneActiveTask,
-  completionDateDisplay, completionOriginUpdate, completionWithShortLink, completionWithTwoTasks, duplicatedCompletion, externalListEdit,
+  completionDateDisplay, completionOriginUpdate, completionWithShortLink, completionWithTwoTasks, disbandTodayCase, duplicatedCompletion, externalListEdit,
   legacyRootCompletion, standardCompletionArchive,
   moveAfterComment, moveCases, moveWithDuplicatePeriod, moveWithReference, obsoleteTasks, propertyTasks,
   periodChange, periodWithYamlBlock, readOnlyPeriodCases, renameWithAlias, renameWithoutAliasCases,
@@ -647,6 +647,97 @@ test("копирование использует полный путь с ра�
   await onCopyTaskPath(task, clipboard);
   assert.deepEqual(copied, [notePathCopy.absolute]);
   assert.match(notices.at(-1), notePathCopy.inaccessible);
+  assert.deepEqual(writes, []);
+});
+
+test("копирование рядом с псевдонимом проекта использует путь его главной заметки", async (t) => {
+  const { mounts, controls, notices } = await openTasksFixture(t, disbandTodayCase.before);
+  const { markup, element: { props: { onCopyTaskPath, state: { document: { groups } } } } } = mounts.at(-1);
+  assert.match(markup, disbandTodayCase.copiedProjectAction);
+  const [, project] = groups;
+  const { clipboard, copied } = createClipboardFixture();
+  await onCopyTaskPath(project, clipboard);
+  assert.deepEqual(copied, [disbandTodayCase.copiedProjectPath]);
+  controls.projectLinkDestination = null;
+  await onCopyTaskPath(project, clipboard);
+  assert.deepEqual(copied, [disbandTodayCase.copiedProjectPath]);
+  assert.match(notices.at(-1), notePathCopy.inaccessible);
+});
+
+async function openDisbandFixture(t) {
+  const fixture = await createCurrentTasksFixture({
+    taskNotePath: archiveTaskCase.taskPath,
+    secondTaskNotePath: taskFileMove.workPath,
+  });
+  const { controls, ribbonClick } = fixture;
+  controls.markdown = disbandTodayCase.before;
+  controls.taskMarkdown = completionDateDisplay.noteWithDate;
+  await ribbonClick();
+  t.after(() => fixture.activeLeaf.view.onClose());
+  return fixture;
+}
+
+test("расформирование «Сегодня» сохраняет порядок по проектам и архивную заметку", async (t) => {
+  const { controls, mounts, note, secondNote, renames, writes } = await openDisbandFixture(t);
+  const { markup, element: { props: { onDisbandToday } } } = mounts.at(-1);
+  assert.match(markup, disbandTodayCase.todayAction);
+  assert.deepEqual(writes, []);
+  const result = await onDisbandToday();
+  assert.equal(result.ok, true);
+  assert.equal(controls.markdown, disbandTodayCase.after);
+  assert.deepEqual(renames, [disbandTodayCase.returnBlogPath, taskFileMove.inboxPath]);
+  assert.equal(note.path, archiveTaskCase.taskPath);
+  assert.equal(secondNote.path, taskFileMove.inboxPath);
+  const { state: { document: { groups: [today, project] } } } = mounts.at(-1).element.props;
+  assert.equal(today.tasks.length, 0);
+  const [completed] = project.tasks;
+  assert.equal(completed.title, disbandTodayCase.archivedTitle);
+  assert.equal(completed.completed, true);
+  assert.equal(completed.completedAt, completionDateDisplay.expectedDate);
+});
+
+test("расформирование сохраняет переносы строк, когда «Сегодня» в конце и автообновление ссылок отключено", async (t) => {
+  const { controls, mounts, emitModify } = await openDisbandFixture(t);
+  const { before, after } = disbandTodayCase;
+  const separator = "\r\n";
+  const lines = before.split(separator);
+  const todayHeading = lines.indexOf("## Сегодня");
+  const projectHeading = lines.findIndex((line, index) => index > todayHeading && line.startsWith("## "));
+  controls.markdown = [
+    ...lines.slice(0, todayHeading), ...lines.slice(projectHeading), ...lines.slice(todayHeading, projectHeading),
+  ].join(separator);
+  controls.updateLinksAfterRename = false;
+  await emitModify();
+  const { onDisbandToday } = mounts.at(-1).element.props;
+  assert.equal((await onDisbandToday()).ok, true);
+  const expected = after.split(separator).filter((line) => line !== "## Сегодня");
+  expected.push("## Сегодня");
+  assert.equal(controls.markdown, expected.join(separator));
+});
+
+test("расформирование проверяет занятый путь до первого переноса", async (t) => {
+  const { controls, mounts, renames, writes, activeLeaf: { app: { vault } } } = await openDisbandFixture(t);
+  await vault.create(taskFileMove.inboxPath, taskNoteMarkdown);
+  const { onDisbandToday } = mounts.at(-1).element.props;
+  const result = await onDisbandToday();
+  assert.equal(result.ok, false);
+  assert.match(result.message, taskFileMove.occupied);
+  assert.equal(controls.markdown, disbandTodayCase.before);
+  assert.deepEqual(renames, []);
+  assert.deepEqual(writes, []);
+});
+
+test("расформирование возвращает перемещённые файлы после отказа записи списка", async (t) => {
+  const { controls, mounts, renames, secondNote, writes } = await openDisbandFixture(t);
+  controls.beforeProcess = () => { throw new Error(taskFileMove.writeFailure); };
+  const { onDisbandToday } = mounts.at(-1).element.props;
+  const result = await onDisbandToday();
+  assert.equal(result.ok, false);
+  assert.equal(secondNote.path, taskFileMove.workPath);
+  assert.deepEqual(renames, [
+    disbandTodayCase.returnBlogPath, taskFileMove.inboxPath, taskFileMove.workPath, disbandTodayCase.originalBlogPath,
+  ]);
+  assert.equal(controls.markdown, disbandTodayCase.before);
   assert.deepEqual(writes, []);
 });
 
