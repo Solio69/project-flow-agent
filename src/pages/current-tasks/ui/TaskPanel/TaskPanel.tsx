@@ -7,6 +7,7 @@ import {
 import {
   BUTTON_TYPE,
   DIALOG_POPUP,
+  FOCUS_WITHOUT_SCROLL,
   OMIT_FROM_TAB_ORDER,
   TRUE_STRING,
 } from "../../../../shared/lib/dom";
@@ -150,7 +151,7 @@ export function TaskPanel({
     ? ({ currentTarget }) => onRequestDisbandToday?.(currentTarget)
     : undefined;
   function rememberCompletionFocus(control: HTMLInputElement) {
-    if (isCompletedVisible || !hasTaskControlFocus(control)) return;
+    if ((!isToday && isCompletedVisible) || !hasTaskControlFocus(control)) return;
     const position = enabledTaskControls(listRef.current).indexOf(control);
     if (position < 0) return;
     completionFocus.current = { control, position };
@@ -162,7 +163,7 @@ export function TaskPanel({
     completionFocus.current = null;
 
     const { control, position } = pending;
-    if (!canRestoreTaskFocus(control) || focusTaskControl(control)) return;
+    if (!canRestoreTaskFocus(control) || focusTaskControl(control, FOCUS_WITHOUT_SCROLL)) return;
 
     const controls = enabledTaskControls(listRef.current);
     const next = controls[Math.min(position, controls.length - 1)];

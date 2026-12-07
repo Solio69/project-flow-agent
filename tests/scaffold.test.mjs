@@ -17,8 +17,8 @@ import {
   createTaskAlreadyToday, createTaskMarkdown, danglingCreateTaskMarkdown, danglingHeadingTaskMarkdown, duplicateCases,
   aliasedBlogTasks, ambiguousCompletion, ambiguousMoveCases, completedBeforeAnnotation, completedMove, completionAcrossAnnotation, completionAlongsideAnnotation,
   completionArchiveRoundTrip, completionBeforeBrokenHeading, completionCases, completionOrderCases, completionWithOneActiveTask,
-  completionDateDisplay, completionOriginUpdate, completionWithShortLink, completionWithTwoTasks, disbandTodayCase, duplicatedCompletion, externalListEdit,
-  legacyRootCompletion, standardCompletionArchive,
+  completeTodayCase, completionDateDisplay, completionOriginUpdate, completionWithShortLink, completionWithTwoTasks, disbandTodayCase, duplicatedCompletion, externalListEdit,
+  legacyArchivedToday, legacyRootCompletion, legacyTodayCompletionOrder, standardCompletionArchive,
   moveAfterComment, moveCases, moveWithDuplicatePeriod, moveWithReference, obsoleteTasks, propertyTasks,
   periodChange, periodWithYamlBlock, readOnlyPeriodCases, renameWithAlias, renameWithoutAliasCases,
   reorderCases, reorderInsideEdgeText, reorderedBlogPanels, reorderWithEdgeText, repeatedBlogPanels,
@@ -285,7 +285,7 @@ test("список читает прежнюю заметку и переклю�
 });
 
 test("архивация галочкой сохраняет дату и возвращает файл в исходную папку", async (t) => {
-  for (const { originalPath, originalFolder, unchecked, checked } of completionArchiveRoundTrip) {
+  for (const { originalPath, originalFolder, unchecked, checked, restored } of completionArchiveRoundTrip) {
     const fixture = await createCurrentTasksFixture({ taskNotePath: originalPath });
     const { controls, leaves, mounts, note, renames, ribbonClick, writes } = fixture;
     controls.markdown = unchecked;
@@ -311,7 +311,7 @@ test("архивация галочкой сохраняет дату и воз�
 
     assert.equal(note.path, originalPath);
     assert.equal(controls.taskMarkdown, completionArchiveCase.body);
-    assert.deepEqual(writes, [checked, unchecked]);
+    assert.deepEqual(writes, [checked, restored]);
     assert.deepEqual(renames, [archiveTaskCase.taskPath, originalPath]);
   }
 });
@@ -327,13 +327,13 @@ test("дата показывается под названием выполне
   const { controls, mounts, note, ribbonClick, emitModify, writes } = fixture;
   const { archivedActive, noteWithDate, noteWithInvalidDate, noteWithZeroYear, expectedDate, caption, dateElement } = completionDateDisplay;
   const markup = () => mounts.at(-1).markup;
-  controls.markdown = standardCompletionArchive[0].checked;
+  controls.markdown = legacyArchivedToday;
   await ribbonClick();
   t.after(() => fixture.activeLeaf.view.onClose());
   assert.doesNotMatch(markup(), dateElement, "старая галочка без даты");
 
   controls.taskMarkdown = noteWithDate;
-  for (const { checked } of standardCompletionArchive) {
+  for (const checked of [legacyArchivedToday, standardCompletionArchive[1].checked]) {
     controls.markdown = checked;
     await emitModify(note);
     assert.match(markup(), caption);
@@ -381,6 +381,37 @@ test("дата новой архивной ссылки перечитывает
   await new Promise(setImmediate);
   const { groups } = mounts.at(-1).element.props.state.document;
   assert.equal(groups[0].tasks[0].completedAt, expected);
+});
+
+test("галочка из «Сегодня» переносит отмеченную строку первой среди выполненных своего проекта", async (t) => {
+  const { controls, mounts, note, renames, writes } = await openTasksFixture(t, completeTodayCase.before);
+  await completeFirstTask(mounts);
+  assert.equal(controls.markdown, completeTodayCase.checked);
+  const { onSetCompleted, state: { document: { groups: [today, owner] } } } = mounts.at(-1).element.props;
+  assert.equal(today.tasks.length, 1);
+  assert.equal(today.tasks[0].completed, false);
+  const [task] = owner.tasks;
+  assert.equal(task.completed, true);
+  assert.equal(task.completedAt, new Date().toLocaleDateString("sv-SE"));
+  assert.equal(note.path, archiveTaskCase.taskPath);
+  await onSetCompleted(task, false);
+  assert.equal(note.path, renameTaskCase.oldPath);
+  assert.equal(controls.taskMarkdown, taskNoteMarkdown);
+  assert.deepEqual(writes, [completeTodayCase.checked, completeTodayCase.restored]);
+  assert.deepEqual(renames, [archiveTaskCase.taskPath, renameTaskCase.oldPath]);
+});
+
+test("галочка из «Сегодня» останавливается без однозначной карточки проекта", async (t) => {
+  for (const markdown of [completeTodayCase.noOwner, completeTodayCase.duplicateOwner]) {
+    const { controls, mounts, notices, note, renames, writes } = await openTasksFixture(t, markdown);
+    await completeFirstTask(mounts);
+    assert.equal(note.path, renameTaskCase.oldPath);
+    assert.equal(controls.taskMarkdown, taskNoteMarkdown);
+    assert.equal(controls.markdown, markdown);
+    assert.match(notices.at(-1), completeTodayCase.noOwnerMessage);
+    assert.deepEqual(renames, []);
+    assert.deepEqual(writes, []);
+  }
 });
 
 test("галочка перечитывает оба списка после записи и открытия", async () => {
@@ -520,7 +551,7 @@ test("прежнюю галочку можно снять по текущему 
   const [old] = completionCases;
   for (const [markdown, path, isArchived] of [
     [old.checked, renameTaskCase.oldPath, false],
-    [standardCompletionArchive[0].checked, archiveTaskCase.taskPath, true],
+    [legacyArchivedToday, archiveTaskCase.taskPath, true],
   ]) {
     const fixture = await createCurrentTasksFixture({ taskNotePath: path });
     const { controls, mounts, notices, note, renames, ribbonClick, writes } = fixture;
@@ -1553,9 +1584,8 @@ function visibleTaskLabels(markup) {
   return [...markup.matchAll(taskCheckboxLabel)].map(([, title]) => title);
 }
 
-test("выполненные видны по умолчанию после активных даже в смешанном списке", async (t) => {
-  const [[initial]] = completionOrderCases;
-  const { mounts, writes } = await openTasksFixture(t, initial);
+test("ранее отмеченные строки видны по умолчанию после активных даже в смешанном списке", async (t) => {
+  const { mounts, writes } = await openTasksFixture(t, legacyTodayCompletionOrder);
   const { markup } = mounts.at(-1);
   assert.match(markup, tasksDesign.showCompleted);
   assert.deepEqual(visibleTaskLabels(markup), visibleTaskOrderBeforeWrite);
@@ -1583,7 +1613,7 @@ function pauseSettingsSave(settings, isVisible) {
 }
 
 test("видимость выполненных восстанавливается после перезапуска плагина", async () => {
-  const [[markdown]] = completionOrderCases;
+  const markdown = legacyTodayCompletionOrder;
   const settings = { data: existingPluginSettings };
   const initial = await openWithViewSettings(settings, markdown);
   assert.match(initial.markup, tasksDesign.hideCompleted);

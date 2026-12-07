@@ -268,6 +268,8 @@
   #pfa-current-demo h1 { color: var(--pfa-ui-accent); font-size: var(--pfa-heading-size); font-weight: 650; letter-spacing: -.035em; }
   #pfa-current-demo h2 { font: inherit; font-weight: 650; }
   #pfa-current-demo button { font: inherit; color: inherit; }
+  #pfa-current-demo button:where(:not(:disabled, [aria-disabled="true"])) { cursor: pointer; }
+  #pfa-current-demo button:where(:disabled, [aria-disabled="true"]) { cursor: default; }
   #pfa-current-demo input { font: inherit; }
   #pfa-current-demo :is(button, input):focus-visible { outline: 2px solid var(--pfa-control-main); outline-offset: 2px; }
   #pfa-current-demo :is(.pfa-toolbar .pfa-button, .pfa-tool-button, .pfa-circle, .pfa-grip, .pfa-disclosure):focus-visible { outline-color: var(--pfa-ui-accent); }
@@ -1002,6 +1004,7 @@
   const LABEL_SEPARATOR = ": ";
   const RESET_PERIOD_LABEL = "Вернуться к сегодняшней дате и сбросить выбор";
   const TOOLTIP = "data-tooltip";
+  const TASK_CHECKBOX = "[data-check]";
   const { toggleCompleted, foldProjects: foldProjectsAction, backToTop, resetPeriod } = VIEW_ACTION;
   const { shown, hidden } = COMPLETED_ICONS;
   const { expanded, collapsed } = PROJECT_ICONS;
@@ -1180,6 +1183,11 @@
 
   function activeTaskIds(group) {
     return state.lists[group].filter(id => !state.tasks[id].done);
+  }
+
+  function visibleCompletionControls(group) {
+    const controls = root.querySelectorAll(`[data-item-group="${group}"] ${TASK_CHECKBOX}:enabled`);
+    return Array.from(controls).filter(control => !control.closest("[hidden]"));
   }
 
   function taskList(group) {
@@ -1861,13 +1869,24 @@
 
   root.addEventListener("change", event => {
     const input = event.target;
-    if (!input.matches("[data-check]")) return;
+    if (!input.matches(TASK_CHECKBOX)) return;
     const id = Number(input.dataset.check);
     const group = input.closest(".pfa-row").dataset.itemGroup;
-    const previousIndex = activeTaskIds(group).indexOf(id);
     const restoreFocus = document.activeElement === input;
+    const previousIndex = restoreFocus ? visibleCompletionControls(group).indexOf(input) : -1;
     const task = state.tasks[id];
     const { checked: isChecked } = input;
+    const returnsToProject = isChecked && group === "today";
+    if (returnsToProject) {
+      const { project } = task;
+      const projectTasks = state.lists[project];
+      if (!projectTasks) {
+        input.checked = false;
+        return;
+      }
+      state.lists.today = state.lists.today.filter(taskId => taskId !== id);
+      projectTasks.push(id);
+    }
     task.done = isChecked;
     state.completedOrder = state.completedOrder.filter(taskId => taskId !== id);
     if (isChecked) {
@@ -1876,10 +1895,11 @@
     } else delete task.completedAt;
     update();
     if (restoreFocus) {
-      const active = activeTaskIds(group);
-      const next = active[Math.min(previousIndex, active.length - 1)];
-      const checkbox = root.querySelector(`[data-check="${id}"]`) || root.querySelector(`[data-check="${next}"]`);
-      (checkbox || completedToggle).focus(FOCUS_WITHOUT_SCROLL);
+      const controls = visibleCompletionControls(group);
+      const sameCheckbox = controls.find(control => Number(control.dataset.check) === id);
+      const next = controls[Math.min(previousIndex, controls.length - 1)];
+      const target = sameCheckbox ?? next ?? completedToggle;
+      target.focus();
     }
   });
 

@@ -101,7 +101,6 @@
   background: transparent;
   box-shadow: none;
   color: var(--pfa-ui-accent);
-  cursor: pointer;
 }
 
 @media (hover: hover) {
