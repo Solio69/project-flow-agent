@@ -83,7 +83,19 @@
   font-weight: 650;
 }
 
-.pfa-current-tasks .pfa-calendar-head h3::first-letter {
+.pfa-current-tasks .pfa-calendar-month {
+  display: block;
+  min-block-size: var(--pfa-circle-size);
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  box-shadow: none;
+}
+
+.pfa-current-tasks .pfa-calendar-month::first-letter {
   text-transform: uppercase;
 }
 
@@ -140,6 +152,12 @@
 .pfa-current-tasks .pfa-calendar-day[data-start]:is([data-end], [data-pending]) { border-radius: 7px; }
 .pfa-current-tasks .pfa-calendar-day[aria-current="date"] { text-decoration: underline; text-underline-offset: .2em; }
 
+.pfa-current-tasks .pfa-calendar-day[aria-current="date"]:not([aria-pressed="true"]) {
+  border-color: var(--pfa-ui-accent);
+  background: var(--pfa-control-hover);
+  font-weight: 650;
+}
+
 .pfa-current-tasks .pfa-calendar-day:focus-visible {
   outline-offset: -2px;
 }
@@ -173,6 +191,10 @@
 }
 
 @media (hover: hover) {
+  .pfa-current-tasks .pfa-calendar-month:not(:disabled):hover {
+    background: var(--pfa-control-hover);
+  }
+
   .pfa-current-tasks .pfa-period-trigger button:not([aria-disabled="true"]):hover,
   .pfa-current-tasks .pfa-period-picker .pfa-control:not(:disabled):hover {
     background-color: var(--pfa-bg);

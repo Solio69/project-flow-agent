@@ -9,6 +9,7 @@ export const COPY = {
   clear: "Удалить даты периода",
   previous: "Предыдущий месяц",
   next: "Следующий месяц",
+  reset: "Вернуться к сегодняшней дате и сбросить выбор",
   days: "Дни календаря",
   chooseStart: "Выбери дату начала",
   chooseEnd: "Выбери дату окончания",
@@ -23,3 +24,4 @@ export const DAY_OFFSETS: Readonly<Record<string, number | undefined>> = {
 };
 
 export const TAB_ORDER = 0;
+export const REVEAL_TODAY = { block: "nearest", inline: "nearest", behavior: "instant" } as const;

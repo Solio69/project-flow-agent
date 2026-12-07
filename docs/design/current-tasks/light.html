@@ -105,7 +105,7 @@
               <button type="button" class="pfa-button pfa-circle cursor-interaction" data-action="shift-month" data-step="-1" aria-label="Предыдущий месяц">
                 <span class="pfa-icon" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#pfa-icon-chevron-left"/></svg></span>
               </button>
-              <h2 data-calendar-month aria-live="polite"></h2>
+              <h2 aria-live="polite"><button type="button" class="pfa-calendar-month cursor-interaction" data-calendar-month data-action="reset-period"></button></h2>
               <button type="button" class="pfa-button pfa-circle cursor-interaction" data-action="shift-month" data-step="1" aria-label="Следующий месяц">
                 <span class="pfa-icon" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#pfa-icon-chevron-right"/></svg></span>
               </button>
@@ -518,7 +518,18 @@
     background: var(--pfa-bg);
   }
   #pfa-current-demo .pfa-calendar-head h2 { color: inherit; font-size: 14px; font-weight: 650; }
-  #pfa-current-demo .pfa-calendar-head h2::first-letter { text-transform: uppercase; }
+  #pfa-current-demo .pfa-calendar-month {
+    display: block;
+    min-block-size: var(--pfa-circle-size);
+    padding: 4px 8px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    box-shadow: none;
+  }
+  #pfa-current-demo .pfa-calendar-month::first-letter { text-transform: uppercase; }
   #pfa-current-demo .pfa-calendar-content { padding: 8px 10px 2px; }
   #pfa-current-demo :is(.pfa-calendar-week, .pfa-calendar-days) {
     display: grid;
@@ -549,6 +560,11 @@
   #pfa-current-demo .pfa-calendar-day.is-end { border-radius: 0 7px 7px 0; border-color: var(--pfa-ui-accent); font-weight: 650; }
   #pfa-current-demo .pfa-calendar-day.is-start:is(.is-end, .is-pending) { border-radius: 7px; }
   #pfa-current-demo .pfa-calendar-day[aria-current="date"] { text-decoration: underline; text-underline-offset: .2em; }
+  #pfa-current-demo .pfa-calendar-day[aria-current="date"]:not([aria-pressed="true"]) {
+    border-color: var(--pfa-ui-accent);
+    background: var(--pfa-control-hover);
+    font-weight: 650;
+  }
   #pfa-current-demo .pfa-calendar-day:focus-visible { outline-offset: -2px; outline-color: var(--pfa-ui-accent); }
   #pfa-current-demo .pfa-calendar-footer {
     display: flex;
@@ -907,6 +923,7 @@
       background: color-mix(in srgb, var(--pfa-confirm-tint) 15%, var(--pfa-task-surface));
       border-color: var(--pfa-confirm-tint);
     }
+    #pfa-current-demo .pfa-calendar-month:hover { background: var(--pfa-control-hover); }
     #pfa-current-demo .pfa-calendar-day:hover { border-color: var(--pfa-ui-accent); }
     #pfa-current-demo .pfa-row:hover { background: var(--pfa-row-highlight); }
     #pfa-current-demo .pfa-title:hover { text-decoration-line: underline; }
@@ -946,7 +963,8 @@
   const VIEW_ACTION = {
     toggleCompleted: "toggle-completed",
     foldProjects: "fold-projects",
-    backToTop: "back-to-top"
+    backToTop: "back-to-top",
+    resetPeriod: "reset-period"
   };
   const COMPLETED_ICONS = {
     shown: { name: "eye-off", label: "Скрыть выполненные" },
@@ -967,12 +985,15 @@
   const SCROLL_BEHAVIOR = { instant: "instant", smooth: "smooth" };
   const PASSIVE_SCROLL = { passive: true };
   const FOCUS_WITHOUT_SCROLL = { preventScroll: true };
+  const REVEAL_TODAY = { block: "nearest", inline: "nearest", behavior: "instant" };
   const TASK_NAME_LIMIT = 200;
   const TASK_NAME_EXTENSION = /\.md$/i;
   const TASK_NAME_LIMIT_ERROR = `Сократите название до ${TASK_NAME_LIMIT} символов без .md`;
   const ACCESSIBLE_LABEL = "aria-label";
+  const LABEL_SEPARATOR = ": ";
+  const RESET_PERIOD_LABEL = "Вернуться к сегодняшней дате и сбросить выбор";
   const TOOLTIP = "data-tooltip";
-  const { toggleCompleted, foldProjects: foldProjectsAction, backToTop } = VIEW_ACTION;
+  const { toggleCompleted, foldProjects: foldProjectsAction, backToTop, resetPeriod } = VIEW_ACTION;
   const { shown, hidden } = COMPLETED_ICONS;
   const { expanded, collapsed } = PROJECT_ICONS;
   const { instant, smooth } = SCROLL_BEHAVIOR;
@@ -989,6 +1010,7 @@
   const periodClear = periodControl.querySelector("[data-action='clear-period']");
   const periodPicker = periodControl.querySelector("#pfa-period-picker");
   const calendarMonth = periodPicker.querySelector("[data-calendar-month]");
+  calendarMonth.title = RESET_PERIOD_LABEL;
   const calendarDays = periodPicker.querySelector("[data-calendar-days]");
   const calendarSelection = periodPicker.querySelector("[data-calendar-selection]");
   const periodApply = periodPicker.querySelector("[data-action='apply-period']");
@@ -1457,14 +1479,16 @@
     return dateKey(now.getFullYear(), now.getMonth(), now.getDate());
   }
 
-  function renderCalendar(focusDate) {
+  function renderCalendar(focusDate, isScrollRequested = false) {
     const { month, start, end } = periodDraft;
     const first = calendarDate(month);
     const year = first.getUTCFullYear();
     const index = first.getUTCMonth();
     const offset = (first.getUTCDay() + 6) % 7;
     const today = todayKey();
-    calendarMonth.textContent = `${monthName.format(first)} ${year}`;
+    const heading = `${monthName.format(first)} ${year}`;
+    calendarMonth.textContent = heading;
+    calendarMonth.setAttribute(ACCESSIBLE_LABEL, `${heading}${LABEL_SEPARATOR}${RESET_PERIOD_LABEL}`);
     calendarDays.innerHTML = Array.from({ length: 42 }, (_, cell) => {
       const value = dateKey(year, index, cell - offset + 1);
       const date = calendarDate(value);
@@ -1479,7 +1503,11 @@
     }).join("");
     calendarSelection.textContent = start && end ? periodText(start, end) : start ? "Выбери дату окончания" : "Выбери дату начала";
     periodApply.disabled = !start || !end;
-    if (focusDate) calendarDays.querySelector(`[data-date="${focusDate}"]`)?.focus(FOCUS_WITHOUT_SCROLL);
+    if (focusDate) {
+      const focusedDay = calendarDays.querySelector(`[data-date="${focusDate}"]`);
+      if (isScrollRequested) focusedDay?.scrollIntoView(REVEAL_TODAY);
+      focusedDay?.focus(FOCUS_WITHOUT_SCROLL);
+    }
   }
 
   function togglePeriodPicker() {
@@ -1691,6 +1719,12 @@
       case "period": togglePeriodPicker(); break;
       case "clear-period": savePeriod(null, null); break;
       case "shift-month": shiftCalendarMonth(Number(control.dataset.step)); break;
+      case resetPeriod: {
+        const today = todayKey();
+        periodDraft = { month: monthStart(today), start: null, end: null };
+        renderCalendar(today, true);
+        break;
+      }
       case "period-day": selectPeriodDay(control.dataset.date); break;
       case "apply-period": savePeriod(periodDraft.start, periodDraft.end); break;
       case "toggle-project": toggleProject(control, id); break;
