@@ -17,8 +17,8 @@ import {
   createTaskAlreadyToday, createTaskMarkdown, danglingCreateTaskMarkdown, danglingHeadingTaskMarkdown, duplicateCases,
   aliasedBlogTasks, ambiguousCompletion, ambiguousMoveCases, completedBeforeAnnotation, completedMove, completionAcrossAnnotation, completionAlongsideAnnotation,
   completionArchiveRoundTrip, completionBeforeBrokenHeading, completionCases, completionOrderCases, completionWithOneActiveTask,
-  completionDateDisplay, completionOriginUpdate, completionWithShortLink, completionWithTwoTasks, duplicatedCompletion, externalListEdit,
-  legacyRootCompletion, standardCompletionArchive,
+  completeTodayCase, completionDateDisplay, completionOriginUpdate, completionWithShortLink, completionWithTwoTasks, disbandTodayCase, duplicatedCompletion, externalListEdit,
+  legacyArchivedToday, legacyRootCompletion, legacyTodayCompletionOrder, standardCompletionArchive,
   moveAfterComment, moveCases, moveWithDuplicatePeriod, moveWithReference, obsoleteTasks, propertyTasks,
   periodChange, periodWithYamlBlock, readOnlyPeriodCases, renameWithAlias, renameWithoutAliasCases,
   reorderCases, reorderInsideEdgeText, reorderedBlogPanels, reorderWithEdgeText, repeatedBlogPanels,
@@ -285,7 +285,7 @@ test("список читает прежнюю заметку и переклю�
 });
 
 test("архивация галочкой сохраняет дату и возвращает файл в исходную папку", async (t) => {
-  for (const { originalPath, originalFolder, unchecked, checked } of completionArchiveRoundTrip) {
+  for (const { originalPath, originalFolder, unchecked, checked, restored } of completionArchiveRoundTrip) {
     const fixture = await createCurrentTasksFixture({ taskNotePath: originalPath });
     const { controls, leaves, mounts, note, renames, ribbonClick, writes } = fixture;
     controls.markdown = unchecked;
@@ -311,7 +311,7 @@ test("архивация галочкой сохраняет дату и воз�
 
     assert.equal(note.path, originalPath);
     assert.equal(controls.taskMarkdown, completionArchiveCase.body);
-    assert.deepEqual(writes, [checked, unchecked]);
+    assert.deepEqual(writes, [checked, restored]);
     assert.deepEqual(renames, [archiveTaskCase.taskPath, originalPath]);
   }
 });
@@ -327,13 +327,13 @@ test("дата показывается под названием выполне
   const { controls, mounts, note, ribbonClick, emitModify, writes } = fixture;
   const { archivedActive, noteWithDate, noteWithInvalidDate, noteWithZeroYear, expectedDate, caption, dateElement } = completionDateDisplay;
   const markup = () => mounts.at(-1).markup;
-  controls.markdown = standardCompletionArchive[0].checked;
+  controls.markdown = legacyArchivedToday;
   await ribbonClick();
   t.after(() => fixture.activeLeaf.view.onClose());
   assert.doesNotMatch(markup(), dateElement, "старая галочка без даты");
 
   controls.taskMarkdown = noteWithDate;
-  for (const { checked } of standardCompletionArchive) {
+  for (const checked of [legacyArchivedToday, standardCompletionArchive[1].checked]) {
     controls.markdown = checked;
     await emitModify(note);
     assert.match(markup(), caption);
@@ -381,6 +381,37 @@ test("дата новой архивной ссылки перечитывает
   await new Promise(setImmediate);
   const { groups } = mounts.at(-1).element.props.state.document;
   assert.equal(groups[0].tasks[0].completedAt, expected);
+});
+
+test("галочка из «Сегодня» переносит отмеченную строку первой среди выполненных своего проекта", async (t) => {
+  const { controls, mounts, note, renames, writes } = await openTasksFixture(t, completeTodayCase.before);
+  await completeFirstTask(mounts);
+  assert.equal(controls.markdown, completeTodayCase.checked);
+  const { onSetCompleted, state: { document: { groups: [today, owner] } } } = mounts.at(-1).element.props;
+  assert.equal(today.tasks.length, 1);
+  assert.equal(today.tasks[0].completed, false);
+  const [task] = owner.tasks;
+  assert.equal(task.completed, true);
+  assert.equal(task.completedAt, new Date().toLocaleDateString("sv-SE"));
+  assert.equal(note.path, archiveTaskCase.taskPath);
+  await onSetCompleted(task, false);
+  assert.equal(note.path, renameTaskCase.oldPath);
+  assert.equal(controls.taskMarkdown, taskNoteMarkdown);
+  assert.deepEqual(writes, [completeTodayCase.checked, completeTodayCase.restored]);
+  assert.deepEqual(renames, [archiveTaskCase.taskPath, renameTaskCase.oldPath]);
+});
+
+test("галочка из «Сегодня» останавливается без однозначной карточки проекта", async (t) => {
+  for (const markdown of [completeTodayCase.noOwner, completeTodayCase.duplicateOwner]) {
+    const { controls, mounts, notices, note, renames, writes } = await openTasksFixture(t, markdown);
+    await completeFirstTask(mounts);
+    assert.equal(note.path, renameTaskCase.oldPath);
+    assert.equal(controls.taskMarkdown, taskNoteMarkdown);
+    assert.equal(controls.markdown, markdown);
+    assert.match(notices.at(-1), completeTodayCase.noOwnerMessage);
+    assert.deepEqual(renames, []);
+    assert.deepEqual(writes, []);
+  }
 });
 
 test("галочка перечитывает оба списка после записи и открытия", async () => {
@@ -520,7 +551,7 @@ test("прежнюю галочку можно снять по текущему 
   const [old] = completionCases;
   for (const [markdown, path, isArchived] of [
     [old.checked, renameTaskCase.oldPath, false],
-    [standardCompletionArchive[0].checked, archiveTaskCase.taskPath, true],
+    [legacyArchivedToday, archiveTaskCase.taskPath, true],
   ]) {
     const fixture = await createCurrentTasksFixture({ taskNotePath: path });
     const { controls, mounts, notices, note, renames, ribbonClick, writes } = fixture;
@@ -647,6 +678,97 @@ test("копирование использует полный путь с ра�
   await onCopyTaskPath(task, clipboard);
   assert.deepEqual(copied, [notePathCopy.absolute]);
   assert.match(notices.at(-1), notePathCopy.inaccessible);
+  assert.deepEqual(writes, []);
+});
+
+test("копирование рядом с псевдонимом проекта использует путь его главной заметки", async (t) => {
+  const { mounts, controls, notices } = await openTasksFixture(t, disbandTodayCase.before);
+  const { markup, element: { props: { onCopyTaskPath, state: { document: { groups } } } } } = mounts.at(-1);
+  assert.match(markup, disbandTodayCase.copiedProjectAction);
+  const [, project] = groups;
+  const { clipboard, copied } = createClipboardFixture();
+  await onCopyTaskPath(project, clipboard);
+  assert.deepEqual(copied, [disbandTodayCase.copiedProjectPath]);
+  controls.projectLinkDestination = null;
+  await onCopyTaskPath(project, clipboard);
+  assert.deepEqual(copied, [disbandTodayCase.copiedProjectPath]);
+  assert.match(notices.at(-1), notePathCopy.inaccessible);
+});
+
+async function openDisbandFixture(t) {
+  const fixture = await createCurrentTasksFixture({
+    taskNotePath: archiveTaskCase.taskPath,
+    secondTaskNotePath: taskFileMove.workPath,
+  });
+  const { controls, ribbonClick } = fixture;
+  controls.markdown = disbandTodayCase.before;
+  controls.taskMarkdown = completionDateDisplay.noteWithDate;
+  await ribbonClick();
+  t.after(() => fixture.activeLeaf.view.onClose());
+  return fixture;
+}
+
+test("расформирование «Сегодня» сохраняет порядок по проектам и архивную заметку", async (t) => {
+  const { controls, mounts, note, secondNote, renames, writes } = await openDisbandFixture(t);
+  const { markup, element: { props: { onDisbandToday } } } = mounts.at(-1);
+  assert.match(markup, disbandTodayCase.todayAction);
+  assert.deepEqual(writes, []);
+  const result = await onDisbandToday();
+  assert.equal(result.ok, true);
+  assert.equal(controls.markdown, disbandTodayCase.after);
+  assert.deepEqual(renames, [disbandTodayCase.returnBlogPath, taskFileMove.inboxPath]);
+  assert.equal(note.path, archiveTaskCase.taskPath);
+  assert.equal(secondNote.path, taskFileMove.inboxPath);
+  const { state: { document: { groups: [today, project] } } } = mounts.at(-1).element.props;
+  assert.equal(today.tasks.length, 0);
+  const [completed] = project.tasks;
+  assert.equal(completed.title, disbandTodayCase.archivedTitle);
+  assert.equal(completed.completed, true);
+  assert.equal(completed.completedAt, completionDateDisplay.expectedDate);
+});
+
+test("расформирование сохраняет переносы строк, когда «Сегодня» в конце и автообновление ссылок отключено", async (t) => {
+  const { controls, mounts, emitModify } = await openDisbandFixture(t);
+  const { before, after } = disbandTodayCase;
+  const separator = "\r\n";
+  const lines = before.split(separator);
+  const todayHeading = lines.indexOf("## Сегодня");
+  const projectHeading = lines.findIndex((line, index) => index > todayHeading && line.startsWith("## "));
+  controls.markdown = [
+    ...lines.slice(0, todayHeading), ...lines.slice(projectHeading), ...lines.slice(todayHeading, projectHeading),
+  ].join(separator);
+  controls.updateLinksAfterRename = false;
+  await emitModify();
+  const { onDisbandToday } = mounts.at(-1).element.props;
+  assert.equal((await onDisbandToday()).ok, true);
+  const expected = after.split(separator).filter((line) => line !== "## Сегодня");
+  expected.push("## Сегодня");
+  assert.equal(controls.markdown, expected.join(separator));
+});
+
+test("расформирование проверяет занятый путь до первого переноса", async (t) => {
+  const { controls, mounts, renames, writes, activeLeaf: { app: { vault } } } = await openDisbandFixture(t);
+  await vault.create(taskFileMove.inboxPath, taskNoteMarkdown);
+  const { onDisbandToday } = mounts.at(-1).element.props;
+  const result = await onDisbandToday();
+  assert.equal(result.ok, false);
+  assert.match(result.message, taskFileMove.occupied);
+  assert.equal(controls.markdown, disbandTodayCase.before);
+  assert.deepEqual(renames, []);
+  assert.deepEqual(writes, []);
+});
+
+test("расформирование возвращает перемещённые файлы после отказа записи списка", async (t) => {
+  const { controls, mounts, renames, secondNote, writes } = await openDisbandFixture(t);
+  controls.beforeProcess = () => { throw new Error(taskFileMove.writeFailure); };
+  const { onDisbandToday } = mounts.at(-1).element.props;
+  const result = await onDisbandToday();
+  assert.equal(result.ok, false);
+  assert.equal(secondNote.path, taskFileMove.workPath);
+  assert.deepEqual(renames, [
+    disbandTodayCase.returnBlogPath, taskFileMove.inboxPath, taskFileMove.workPath, disbandTodayCase.originalBlogPath,
+  ]);
+  assert.equal(controls.markdown, disbandTodayCase.before);
   assert.deepEqual(writes, []);
 });
 
@@ -1462,9 +1584,8 @@ function visibleTaskLabels(markup) {
   return [...markup.matchAll(taskCheckboxLabel)].map(([, title]) => title);
 }
 
-test("выполненные видны по умолчанию после активных даже в смешанном списке", async (t) => {
-  const [[initial]] = completionOrderCases;
-  const { mounts, writes } = await openTasksFixture(t, initial);
+test("ранее отмеченные строки видны по умолчанию после активных даже в смешанном списке", async (t) => {
+  const { mounts, writes } = await openTasksFixture(t, legacyTodayCompletionOrder);
   const { markup } = mounts.at(-1);
   assert.match(markup, tasksDesign.showCompleted);
   assert.deepEqual(visibleTaskLabels(markup), visibleTaskOrderBeforeWrite);
@@ -1492,7 +1613,7 @@ function pauseSettingsSave(settings, isVisible) {
 }
 
 test("видимость выполненных восстанавливается после перезапуска плагина", async () => {
-  const [[markdown]] = completionOrderCases;
+  const markdown = legacyTodayCompletionOrder;
   const settings = { data: existingPluginSettings };
   const initial = await openWithViewSettings(settings, markdown);
   assert.match(initial.markup, tasksDesign.hideCompleted);
@@ -1767,7 +1888,7 @@ test("ссылки учитывают закрепление, модификат
 test("история вкладки возвращает из статистики сначала к задачам, затем к предыдущей заметке", async () => {
   const fixture = await createCurrentTasksFixture();
   const { controls, mounts, note, writes, ribbonClick } = fixture;
-  const { heading, firstListPosition, nextListPosition } = statisticsNavigation;
+  const { heading, backButton, firstListPosition, nextListPosition } = statisticsNavigation;
   controls.markdown = propertyTasks;
   await ribbonClick();
   const leaf = fixture.activeLeaf;
@@ -1782,6 +1903,7 @@ test("история вкладки возвращает из статистик
   await current().onOpenStatistics?.();
   assert.equal(leaf.history.length, 2, "переход в статистику добавляет список в историю вкладки");
   assert.match(mounts.at(-1).markup, heading);
+  assert.doesNotMatch(mounts.at(-1).markup, backButton, "в статистике нет отдельной стрелки");
   await leaf.goBack();
   assert.equal(leaf.view, listView, "список остаётся в той же вкладке и сохраняет экземпляр React");
   assert.doesNotMatch(mounts.at(-1).markup, heading);
@@ -1790,48 +1912,42 @@ test("история вкладки возвращает из статистик
   listView.contentEl.scrollTop = nextListPosition;
   await leaf.goForward();
   assert.match(mounts.at(-1).markup, heading);
-  await current().onBackFromStatistics();
+  await leaf.goBack();
   assert.doesNotMatch(mounts.at(-1).markup, heading);
   assert.equal(current().statisticsReturnScroll, nextListPosition);
-  assert.equal(leaf.history.length, 1, "стрелка на экране использует шаг истории");
+  assert.equal(leaf.history.length, 1, "штатный возврат использует один шаг истории");
 
   await leaf.goBack();
   assert.equal(leaf.getViewState().state.file, note.path);
   assert.deepEqual(writes, []);
 });
 
-test("восстановленная из истории статистика возвращает на прежнюю позицию списка", async (t) => {
+test("восстановленная из истории статистика возвращает на прежнюю позицию списка", async () => {
   const { heading, firstListPosition } = statisticsNavigation;
-  for (const useScreenArrow of [false, true]) {
-    const label = useScreenArrow ? "экранная стрелка" : "штатный шаг назад";
-    await t.test(label, async () => {
-      const fixture = await createCurrentTasksFixture();
-      const { controls, mounts, note, projectNote, ribbonClick } = fixture;
-      controls.markdown = propertyTasks;
-      await ribbonClick();
-      const leaf = fixture.activeLeaf;
-      const { type } = leaf.getViewState();
-      await leaf.openFile(note);
-      await leaf.setViewState({ type });
-      const firstView = leaf.view;
-      firstView.contentEl.scrollTop = firstListPosition;
-      await mounts.at(-1).element.props.onOpenStatistics();
-      await leaf.openFile(projectNote);
-      await leaf.goBack();
-      assert.notEqual(leaf.view, firstView);
-      assert.match(mounts.at(-1).markup, heading);
+  const fixture = await createCurrentTasksFixture();
+  const { controls, mounts, note, projectNote, ribbonClick } = fixture;
+  controls.markdown = propertyTasks;
+  await ribbonClick();
+  const leaf = fixture.activeLeaf;
+  const { type } = leaf.getViewState();
+  await leaf.openFile(note);
+  await leaf.setViewState({ type });
+  const firstView = leaf.view;
+  firstView.contentEl.scrollTop = firstListPosition;
+  await mounts.at(-1).element.props.onOpenStatistics();
+  await leaf.openFile(projectNote);
+  await leaf.goBack();
+  assert.notEqual(leaf.view, firstView);
+  assert.match(mounts.at(-1).markup, heading);
 
-      if (useScreenArrow) await mounts.at(-1).element.props.onBackFromStatistics();
-      else await leaf.goBack();
-      assert.doesNotMatch(mounts.at(-1).markup, heading);
-      assert.equal(mounts.at(-1).element.props.statisticsReturnScroll, firstListPosition);
-      await leaf.goBack();
-      assert.equal(leaf.getViewState().state.file, note.path);
-    });
-  }
+  await leaf.goBack();
+  assert.doesNotMatch(mounts.at(-1).markup, heading);
+  assert.equal(mounts.at(-1).element.props.statisticsReturnScroll, firstListPosition);
+  await leaf.goBack();
+  assert.equal(leaf.getViewState().state.file, note.path);
 });
 
-test("стрелка из статистики без истории открывает список в той же вкладке", async () => {
+test("сохранённое состояние статистики без истории открывает список в той же вкладке", async () => {
   const fixture = await createCurrentTasksFixture();
   const { controls, mounts, ribbonClick, workspace } = fixture;
   const { heading } = statisticsNavigation;
@@ -1841,12 +1957,15 @@ test("стрелка из статистики без истории откры�
   const { type, state } = fixture.activeLeaf.getViewState();
   const otherLeaf = workspace.getLeaf("tab");
   await otherLeaf.setViewState({ type, state });
-  assert.match(mounts.at(-1).markup, heading);
-
-  await mounts.at(-1).element.props.onBackFromStatistics();
   assert.doesNotMatch(mounts.at(-1).markup, heading);
+  assert.match(mounts.at(-1).markup, statisticsButton);
   assert.equal(otherLeaf.history.length, 0);
   assert.deepEqual(fixture.activeLeaf.getViewState().state, state);
+
+  await mounts.at(-1).element.props.onOpenStatistics();
+  assert.match(mounts.at(-1).markup, heading);
+  await otherLeaf.goBack();
+  assert.doesNotMatch(mounts.at(-1).markup, heading);
 });
 
 test("нажатие колёсиком по ссылке открывает новую вкладку", async () => {

@@ -75,6 +75,14 @@
   margin: 0;
 }
 
+.pfa-current-tasks button:where(:not(:disabled, [aria-disabled="true"])) {
+  cursor: pointer;
+}
+
+.pfa-current-tasks button:where(:disabled, [aria-disabled="true"]) {
+  cursor: default;
+}
+
 .pfa-current-tasks .pfa-page-heading h2 {
   color: var(--pfa-ui-accent);
   font-size: clamp(22px, 5cqi, 29px);

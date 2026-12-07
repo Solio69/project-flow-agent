@@ -39,25 +39,29 @@ export const completionCases = [
     checked: `${completionHeader}${projectHeading}\r\n${completionRow("x")}${afterCompletion}` },
 ];
 
-export const completionArchiveRoundTrip = completionCases.map(({ unchecked, checked }, index) => {
+const returnedTodayMarkdown = (mark) => `${completionHeader}${todayHeading}\r\n${projectHeading}\n${completionRow(mark)}${afterCompletion}`;
+export const legacyArchivedToday = completionCases[0].checked.replace(oldLink, archiveTaskCase.taskPath);
+
+export const standardCompletionArchive = completionCases.map(({ unchecked, checked }, index) => ({
+  unchecked,
+  checked: (index === 0 ? returnedTodayMarkdown("x") : checked).replace(oldLink, archiveTaskCase.taskPath),
+  restored: (index === 0 ? returnedTodayMarkdown(" ") : unchecked).replace(oldLink, renameTaskCase.oldPath),
+}));
+
+export const completionArchiveRoundTrip = standardCompletionArchive.map(({ unchecked, checked, restored }, index) => {
   const originalPath = index === 0 ? completionArchiveCase.nestedPath : renameTaskCase.oldPath;
   return {
     originalPath,
     originalFolder: originalPath.slice(0, originalPath.lastIndexOf("/")).split("/").slice(1).join("/"),
     unchecked: unchecked.replace(oldLink, originalPath),
-    checked: checked.replace(oldLink, archiveTaskCase.taskPath),
+    checked,
+    restored: restored.replace(renameTaskCase.oldPath, originalPath),
   };
 });
 
-export const standardCompletionArchive = completionCases.map(({ unchecked, checked }) => ({
-  unchecked,
-  checked: checked.replace(oldLink, archiveTaskCase.taskPath),
-  restored: unchecked.replace(oldLink, renameTaskCase.oldPath),
-}));
-
 export const lateCompletionDateUpdate = {
   empty: `${completionHeader}${todayHeading}\r\n${projectHeading}${afterCompletion}`,
-  withTask: standardCompletionArchive[0].checked,
+  withTask: legacyArchivedToday,
   first: `---\nid: tsk_example\ncompleted_at: 2026-11-22\n---\n`,
   second: `---\nid: tsk_example\ncompleted_at: 2026-11-24\n---\n`,
   expected: "2026-11-24",
@@ -65,7 +69,7 @@ export const lateCompletionDateUpdate = {
 
 const displayedCompletionDate = "2026-11-29";
 export const completionDateDisplay = {
-  archivedActive: standardCompletionArchive[0].checked.replace("[x]", "[ ]"),
+  archivedActive: legacyArchivedToday.replace("[x]", "[ ]"),
   noteWithDate: `---\nid: tsk_example\ncompleted_at: ${displayedCompletionDate}\n---\n`,
   noteWithZeroYear: "---\nid: tsk_example\ncompleted_at: 0000-01-01\n---\n",
   noteWithInvalidDate: "---\nid: tsk_example\ncompleted_at: 2026-11-31\n---\n",
@@ -169,9 +173,24 @@ const completionOrderStates = [
   [remainingActive, secondCompletionRow("x").replace("Вторая задача", completionArchiveCase.secondArchivedPath), completionRow("x").replace(oldLink, archiveTaskCase.taskPath), previouslyCompleted],
   [remainingActive, secondCompletionRow(" ").replace("Вторая задача", taskFileMove.inboxPath), completionRow("x").replace(oldLink, archiveTaskCase.taskPath), previouslyCompleted],
 ];
-export const completionOrderCases = [todayHeading, projectHeading].map((heading) =>
-  completionOrderStates.map((rows) => `${completionHeader}${heading}\r\n${rows.join("\r\n")}${afterCompletion}`),
-);
+const projectCompletionOrder = completionOrderStates.map((rows) =>
+  `${completionHeader}${projectHeading}\r\n${rows.join("\r\n")}${afterCompletion}`);
+const todayCompletionOrderDocument = (todayRows, projectRows) => `${completionHeader}${[
+  todayHeading, ...todayRows, projectHeading, ...projectRows,
+].join("\r\n")}${afterCompletion}`;
+const archivedOrderDraft = completionRow("x").replace(oldLink, archiveTaskCase.taskPath);
+const archivedOrderSecond = secondCompletionRow("x").replace("Вторая задача", completionArchiveCase.secondArchivedPath);
+const restoredOrderSecond = secondCompletionRow(" ").replace("Вторая задача", taskFileMove.inboxPath);
+export const completionOrderCases = [
+  [
+    todayCompletionOrderDocument([completionRow(" "), secondCompletionRow(" "), remainingActive], [previouslyCompleted]),
+    todayCompletionOrderDocument([secondCompletionRow(" "), remainingActive], [archivedOrderDraft, previouslyCompleted]),
+    todayCompletionOrderDocument([remainingActive], [archivedOrderSecond, archivedOrderDraft, previouslyCompleted]),
+    todayCompletionOrderDocument([remainingActive], [restoredOrderSecond, archivedOrderDraft, previouslyCompleted]),
+  ],
+  projectCompletionOrder,
+];
+export const legacyTodayCompletionOrder = `${completionHeader}${todayHeading}\r\n${completionOrderStates[0].join("\r\n")}${afterCompletion}`;
 export const completionWithShortLink = `${completionList}${shortDraftRow}`;
 const blogHeading = "## [[Блог/Блог|Контент]]";
 const editorialHeading = "## [[Блог/Блог|Редакция]]";
@@ -181,6 +200,29 @@ const blogPanelsIntro = `${completionHeader}${[
   activeBlogRow,
 ].join("\r\n")}`;
 export const aliasedBlogTasks = `${blogPanelsIntro}\r\n${blogHeading}`;
+
+const archivedTodayRow = `- [x] [[${archiveTaskCase.taskPath}|Архивный черновик]]`;
+const secondTodayRow = `- [ ] [[${taskFileMove.workPath}|Вторая задача]]`;
+const blogTodayRow = "- [ ] [[Блог/Черновик блога|Черновик публикации]]";
+const projectAfterToday = "## [[Мастерская/Мастерская|Творчество]]";
+const existingProjectRow = "- [ ] [[Мастерская/project inbox/Готовая заметка]]";
+const originalBlogPath = "Блог/Черновик блога.md";
+const returnBlogPath = "Блог/project inbox/Черновик блога.md";
+const disbandHeader = `${completionHeader}${todayHeading}`;
+export const disbandTodayCase = {
+  before: [disbandHeader, archivedTodayRow, blogTodayRow, secondTodayRow, projectAfterToday, existingProjectRow, blogHeading].join("\r\n"),
+  after: [
+    disbandHeader, projectAfterToday, archivedTodayRow,
+    secondTodayRow.replace(taskFileMove.workPath, taskFileMove.inboxPath),
+    existingProjectRow, blogHeading, blogTodayRow.replace(originalBlogPath.slice(0, -3), returnBlogPath),
+  ].join("\r\n"),
+  archivedTitle: "Архивный черновик",
+  todayAction: /<button(?=[^>]*aria-label="Расформировать «Сегодня»")(?=[^>]*aria-haspopup="dialog")(?![^>]*disabled="")[^>]*>/u,
+  copiedProjectAction: /Творчество<\/a>[^<]*<button[^>]*aria-label="Скопировать путь к файлу проекта «Творчество»"/u,
+  copiedProjectPath: "D:\\Тестовое хранилище\\Проекты\\Мастерская\\Мастерская.md",
+  originalBlogPath,
+  returnBlogPath,
+};
 export const repeatedBlogPanels = `${aliasedBlogTasks}\r\n${editorialHeading}`;
 export const reorderedBlogPanels = `${blogPanelsIntro}\r\n${editorialHeading}\r\n${blogHeading}`;
 
@@ -211,6 +253,16 @@ const moveDocument = (todayRows, projectRows) => `${completionHeader}${[
   todayHeading, ...todayRows, projectHeading, ...projectRows, blogHeading,
 ].join("\r\n")}${afterCompletion}`;
 const emptyTodayMove = [todayHeading, projectHeading, moveRow];
+const archivedDraftRow = completionRow("x").replace(oldLink, archiveTaskCase.taskPath);
+const activeDraftRow = completionRow(" ");
+export const completeTodayCase = {
+  before: moveDocument([activeDraftRow, remainingActive], [previouslyCompleted, moveRow]),
+  checked: moveDocument([remainingActive], [archivedDraftRow, previouslyCompleted, moveRow]),
+  restored: moveDocument([remainingActive], [moveRow, completionRow(" ").replace(oldLink, renameTaskCase.oldPath), previouslyCompleted]),
+  noOwner: moveDocument([activeDraftRow], []).replace(`\r\n${projectHeading}`, ""),
+  duplicateOwner: moveDocument([activeDraftRow], []).replace(projectHeading, `${projectHeading}\r\n${projectHeading}`),
+  noOwnerMessage: /не удалось однозначно определить список проекта/iu,
+};
 export const transferTaskCases = [
   { markdown: moveDocument([draftRow], [moveRow]), today: true, completed: false, updateLinks: true },
   { markdown: moveDocument([], [draftRow]), today: false, completed: false, updateLinks: false },

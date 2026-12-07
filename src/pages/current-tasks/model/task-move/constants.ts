@@ -8,3 +8,15 @@ export const TASK_MOVE_COPY = {
 } as const;
 
 export const PROJECT_WORK = "work";
+export const RETURN_TO_PROJECT_ICON = "arrow-down";
+
+export const DISBAND_TODAY_COPY = {
+  action: "Расформировать «Сегодня»",
+  title: "Расформировать «Сегодня»?",
+  detail: "Задачи из «Сегодня» вернутся в начало очередей своих проектов.",
+  submit: "Расформировать",
+  saving: "Расформирование…",
+  success: "Задачи возвращены в начало очередей.",
+  failed: "Не удалось расформировать «Сегодня».",
+  partial: (path: string) => `Не удалось восстановить перенос. Проверьте файл по пути «${path}».`,
+} as const;

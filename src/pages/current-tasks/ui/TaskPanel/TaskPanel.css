@@ -1,5 +1,6 @@
 .pfa-current-tasks .pfa-task-panel {
   --pfa-panel-inset: 12px;
+  --pfa-row-action-gap: 8px;
   min-inline-size: 0;
   border: 1px solid var(--pfa-border);
   border-radius: 14px;
@@ -72,13 +73,20 @@
   color: inherit;
   font: inherit;
   font-weight: 650;
+  overflow-wrap: anywhere;
 }
 
 .pfa-current-tasks :is(.pfa-panel-actions, .pfa-task-actions) {
   display: flex;
   flex: none;
-  gap: 8px;
+  gap: var(--pfa-row-action-gap);
   justify-content: end;
+}
+
+.pfa-current-tasks .pfa-disband-today {
+  display: flex;
+  flex: none;
+  margin-inline-end: calc(var(--pfa-circle-size) + var(--pfa-row-action-gap));
 }
 
 .pfa-current-tasks .pfa-disclosure {
@@ -93,11 +101,12 @@
   background: transparent;
   box-shadow: none;
   color: var(--pfa-ui-accent);
-  cursor: pointer;
 }
 
-.pfa-current-tasks .pfa-disclosure:hover {
-  background: color-mix(in srgb, var(--pfa-panel-color) 36%, var(--pfa-surface));
+@media (hover: hover) {
+  .pfa-current-tasks :is(.pfa-disclosure, .pfa-task-copy):hover {
+    background: color-mix(in srgb, var(--pfa-panel-color) 36%, var(--pfa-surface));
+  }
 }
 
 .pfa-current-tasks .pfa-disclosure[aria-expanded="true"] .pfa-icon {
@@ -112,8 +121,11 @@
 }
 
 @container (max-width: 410px) {
-  .pfa-current-tasks .pfa-task-panel { --pfa-panel-inset: 8px; }
-  .pfa-current-tasks :is(.pfa-panel-heading, .pfa-panel-actions, .pfa-task-actions) { gap: 5px; }
+  .pfa-current-tasks .pfa-task-panel {
+    --pfa-panel-inset: 8px;
+    --pfa-row-action-gap: 5px;
+  }
+  .pfa-current-tasks .pfa-panel-heading { gap: 5px; }
   .pfa-current-tasks .pfa-project-emoji { font-size: 15px; }
 }
 

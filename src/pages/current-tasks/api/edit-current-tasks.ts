@@ -5,7 +5,9 @@ import { VAULT_PATH_SEPARATOR, vaultParentPath } from "../../../shared/lib/note-
 import type { LinkedTaskGroup, TasksSnapshot } from "../model/linked-tasks";
 import { projectFolder } from "../model/project-folder";
 import { PROJECT_ARCHIVE } from "../model/task-archive";
-import { INVALID_COMPLETION_ORIGIN_SEGMENT, TASK_COMPLETION_COPY, updateCompletionMark } from "../model/task-completion";
+import {
+  completeTodayRow, INVALID_COMPLETION_ORIGIN_SEGMENT, TASK_COMPLETION_COPY, updateCompletionMark,
+} from "../model/task-completion";
 import { PROJECT_INBOX, TASK_CREATE_COPY } from "../model/task-create";
 import { TASK_EDIT_COPY, TaskEditError, type EditableTask } from "../model/task-edit";
 import { isTodayGroup } from "../model/task-group";
@@ -44,7 +46,12 @@ export async function setTaskCompletion(
   if (task.completed === completed) return;
   const { vault } = app;
   const { id, notePath } = task;
-  const { sourcePath } = snapshot;
+  const { groups, sourcePath } = snapshot;
+  const isCompletingToday = completed && groups.some((group) => isTodayGroup(group) && group.tasks.includes(task));
+  const destinationProject = isCompletingToday
+    ? findProjectGroup(groups, sourcePath, notePath, ({ notePath: path }) => path)
+    : undefined;
+  const destinationFile = destinationProject && resolveMoveProject(app, snapshot, notePath, destinationProject);
   const date = completed ? localToday() : undefined;
   const project = projectFolder(notePath, sourcePath);
   const currentFolder = vaultParentPath(notePath);
@@ -85,11 +92,15 @@ export async function setTaskCompletion(
         prepareFile: propertyUpdate?.write,
         assertCurrent: (isSelectedFileChanged) => {
           assertCurrentSource(app, source, sourcePath);
+          if (destinationProject && resolveMoveProject(app, snapshot, notePath, destinationProject) !== destinationFile)
+            throw new TaskEditError(projectSection);
           if (vault.getFolderByPath(target) !== targetFolder) throw new TaskEditError(folderMissing(target));
           if (!isSelectedFileChanged) assertUnchanged();
           assertTaskEdit(isSelectedFileChanged);
         },
-        editList: (markdown, row) => updateCompletionMark(markdown, row, completed),
+        editList: (markdown, row) => destinationProject
+          ? completeTodayRow(markdown, row, destinationProject.line)
+          : updateCompletionMark(markdown, row, completed),
         failedMessage: completionFailed,
         partialError: (path) => new TaskEditError(completionPartial(path)),
       });

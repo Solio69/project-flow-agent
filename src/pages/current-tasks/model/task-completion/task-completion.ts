@@ -1,8 +1,11 @@
+import { EMPTY_STRING } from "../../../../shared/lib";
 import { TASK_PATTERN, UNCHECKED_MARK } from "../parse-current-tasks.constants";
 import {
   arrangeTaskRows, assertWritableGroup, findTaskGroup, PRESERVED_LINE_ENDING, readEditableList,
   rowPartIndex, TASK_EDIT_COPY, TaskEditError, type EditableTask, type TaskRow,
 } from "../task-edit";
+import { isTodayGroup } from "../task-group";
+import { moveTaskRow } from "../task-move";
 import type { TaskCompletionState } from "../types";
 import { CHECKBOX_START, CHECKED_MARK } from "./constants";
 
@@ -32,18 +35,39 @@ export function updateCompletionMark(markdown: string, target: TaskRow, complete
   const parts = markdown.split(PRESERVED_LINE_ENDING);
   const rowIndex = rowPartIndex(line);
   const row = parts[rowIndex];
-  const match = row && TASK_PATTERN.exec(row.trimEnd());
-  if (!match) throw new TaskEditError(conflict);
-
-  const [, previousMark] = match;
-  if ((previousMark !== UNCHECKED_MARK) === completed) return markdown;
+  const updatedRow = markRow(row, completed);
+  if (updatedRow === row) return markdown;
 
   const otherTasks = tasks.filter((task) => task.line !== line);
   const { active, completed: done } = partitionTasksByCompletion(otherTasks);
   const orderedLines = [...active, target, ...done].map((task) => task.line);
+  parts[rowIndex] = updatedRow;
+  return arrangeTaskRows(parts, group, orderedLines);
+}
+
+export function completeTodayRow(markdown: string, task: TaskRow, projectHeading: number) {
+  const { groups } = readEditableList(markdown);
+  const origin = findTaskGroup(groups, task);
+  const project = groups.find(({ line }) => line === projectHeading);
+  if (!isTodayGroup(origin) || !project || isTodayGroup(project)) throw new TaskEditError(conflict);
+
+  const { tasks } = project;
+  const firstCompleted = tasks.findIndex(({ completed }) => completed);
+  const insertionIndex = firstCompleted === -1 ? tasks.length : firstCompleted;
+  const afterLine = tasks[insertionIndex - 1]?.line ?? projectHeading;
+  const parts = markdown.split(PRESERVED_LINE_ENDING);
+  const rowIndex = rowPartIndex(task.line);
+  parts[rowIndex] = markRow(parts[rowIndex], true);
+  return moveTaskRow(parts.join(EMPTY_STRING), task, { headingLine: projectHeading, afterLine }, { allowCompleted: true });
+}
+
+function markRow(row: string, completed: boolean) {
+  const match = row && TASK_PATTERN.exec(row.trimEnd());
+  if (!match) throw new TaskEditError(conflict);
+
+  const [, previousMark] = match;
+  if ((previousMark !== UNCHECKED_MARK) === completed) return row;
   const markIndex = row.indexOf(CHECKBOX_START) + CHECKBOX_START.length;
   const mark = completed ? CHECKED_MARK : UNCHECKED_MARK;
-  parts[rowIndex] = `${row.slice(0, markIndex)}${mark}${row.slice(markIndex + mark.length)}`;
-
-  return arrangeTaskRows(parts, group, orderedLines);
+  return `${row.slice(0, markIndex)}${mark}${row.slice(markIndex + mark.length)}`;
 }

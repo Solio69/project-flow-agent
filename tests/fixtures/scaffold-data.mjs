@@ -21,6 +21,7 @@ export const completionArchiveCase = {
 export const statisticsButton = /<button(?=[^>]*aria-label="Статистика")(?![^>]*(?:aria-disabled="true"|disabled=""))[^>]*>/u;
 export const statisticsNavigation = {
   heading: /<h2[^>]*>Статистика<\/h2>/u,
+  backButton: /<button[^>]*aria-label="К текущим задачам"/u,
   firstListPosition: 720,
   nextListPosition: 340,
 };
@@ -186,13 +187,13 @@ export const currentTasksExpected = {
   viewHeading: /<h2\b[^>]*>(?:<a [^>]+>)?Текущие задачи(?:<\/a>)?<\/h2>/,
   linkedSourceHeading: /<h2\b[^>]*><a [^>]*>Текущие задачи<\/a><\/h2>/,
   legacyTask: /Проверить Черновик/,
-  legacyProject: /<h3[^>]*><a [^>]+>Мастерская<\/a><\/h3>/,
+  legacyProject: /<h3[^>]*><a [^>]+>Мастерская<\/a>/,
   todayGroup: /Сегодня/,
   missingNote: /Пропавшая заметка/,
   obsoleteGroup: /Старое чтение/,
   taskId,
   projectAlias: "Творчество",
-  projectLink: /<h3[^>]*><a [^>]+>Творчество<\/a><\/h3>/,
+  projectLink: /<h3[^>]*><a [^>]+>Творчество<\/a>/,
   missingProject: /<h3[^>]*>Пропавший проект<\/h3>/,
   missingSource: /не найдена в этом хранилище/,
   noteOpenFailed: "Не удалось открыть связанную заметку.",

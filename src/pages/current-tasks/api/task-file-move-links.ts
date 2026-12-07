@@ -22,22 +22,22 @@ function splitWikiLink(contents: string) {
   return { link: target.trim(), suffix: contents.slice(path.trimEnd().length) };
 }
 
-export function captureTaskLinkChanges(app: App, sourcePath: string, before: string, file: TFile) {
+export function captureTaskLinkChanges(app: App, sourcePath: string, before: string, files: ReadonlySet<TFile>) {
   const references = Array.from(before.matchAll(TASK_LINKS_PATTERN), ([raw, contents]) => {
     const { link, suffix } = splitWikiLink(contents);
     const { file: linked } = resolveLink(app, sourcePath, link);
-    const isTaskLink = linked === file && !PRESERVED_LINE_ENDING.test(contents);
-    return { raw, suffix, isTaskLink };
+    const file = linked && files.has(linked) && !PRESERVED_LINE_ENDING.test(contents) ? linked : undefined;
+    return { raw, suffix, file };
   });
 
   return (current: string) => {
     let index = 0;
     const normalized = current.replace(TASK_LINKS_PATTERN, (raw: string, contents: string) => {
       const original = references[index++];
-      if (!original?.isTaskLink || original.raw === raw || PRESERVED_LINE_ENDING.test(contents)) return raw;
+      if (!original?.file || original.raw === raw || PRESERVED_LINE_ENDING.test(contents)) return raw;
 
       const { link, suffix } = splitWikiLink(contents);
-      const isSameReference = suffix === original.suffix && matchesTaskFile(app, sourcePath, link, file);
+      const isSameReference = suffix === original.suffix && matchesTaskFile(app, sourcePath, link, original.file);
       return isSameReference ? original.raw : raw;
     });
     return normalized === before;

@@ -1,21 +1,18 @@
 import { useId, type Ref } from "react";
-import { BUTTON_TYPE, OMIT_FROM_TAB_ORDER } from "../../../../shared/lib/dom";
-import { Icon } from "../../../../shared/ui";
+import { OMIT_FROM_TAB_ORDER } from "../../../../shared/lib/dom";
 import type { TasksSnapshot } from "../../model/linked-tasks";
 import { calculateTaskStatistics, type StatisticsProject } from "../../model/task-statistics";
 import { periodText } from "../calendar-format";
 import { projectAppearance } from "../project-appearance";
 import { StatisticsPie } from "./StatisticsPie";
 import { StatisticsValues } from "./StatisticsValues";
-import { PERCENT_SCALE, STATISTICS_COPY, STATISTICS_ICONS } from "./constants";
+import { PERCENT_SCALE, STATISTICS_COPY } from "./constants";
 
-const { heading, back, allTasks, progress, projects, taken, empty, invalidPeriod, unavailable } = STATISTICS_COPY;
+const { heading, allTasks, progress, projects, taken, empty, invalidPeriod, unavailable } = STATISTICS_COPY;
 
-export function TaskStatistics({ document, headingRef, listId, onBack }: {
+export function TaskStatistics({ document, headingRef }: {
   document?: TasksSnapshot;
   headingRef: Ref<HTMLHeadingElement>;
-  listId: string;
-  onBack: () => void;
 }) {
   const headingId = useId();
   const progressId = useId();
@@ -59,12 +56,7 @@ export function TaskStatistics({ document, headingRef, listId, onBack }: {
   return (
     <section className="pfa-statistics" aria-labelledby={headingId}>
       <header className="pfa-stats-header">
-        <div className="pfa-stats-title">
-          <button type={BUTTON_TYPE} className="pfa-tool-button" aria-label={back} aria-controls={listId} onClick={onBack}>
-            <Icon name={STATISTICS_ICONS.back} />
-          </button>
-          <h2 ref={headingRef} id={headingId} tabIndex={OMIT_FROM_TAB_ORDER}>{heading}</h2>
-        </div>
+        <h2 className="pfa-stats-title" ref={headingRef} id={headingId} tabIndex={OMIT_FROM_TAB_ORDER}>{heading}</h2>
         {periodLabel && <p className="pfa-stats-period">{periodLabel}</p>}
       </header>
       {renderCharts()}

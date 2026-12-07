@@ -38,7 +38,7 @@ function parseTaskFrontmatter(text) {
   return Object.fromEntries(pairs);
 }
 
-export async function createCurrentTasksFixture({ settings = {}, taskNotePath = renameTaskCase.oldPath } = {}) {
+export async function createCurrentTasksFixture({ settings = {}, taskNotePath = renameTaskCase.oldPath, secondTaskNotePath = second.path } = {}) {
   const { outputFiles: [bundle] } = await build({
     absWorkingDir: project,
     entryPoints: ["src/main.ts"],
@@ -62,7 +62,7 @@ export async function createCurrentTasksFixture({ settings = {}, taskNotePath = 
   const renamedSource = taskFile(sourceNotePaths.renamed);
   const note = taskFile(taskNotePath);
   const taskAttachment = taskFile(notePathCopy.attachment);
-  const secondNote = taskFile(second.path);
+  const secondNote = taskFile(secondTaskNotePath);
   const replacementNote = taskFile(replacement.path);
   const blogTaskNote = taskFile(blogTask.path);
   const blogNote = { path: blog.path };

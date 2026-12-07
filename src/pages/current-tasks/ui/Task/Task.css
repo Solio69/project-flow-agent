@@ -147,12 +147,6 @@
   color: var(--pfa-ui-accent);
 }
 
-@media (hover: hover) {
-  .pfa-current-tasks button.pfa-task-copy:hover {
-    background: var(--pfa-bg);
-  }
-}
-
 @media (pointer: coarse) {
   .pfa-current-tasks button.pfa-task-copy {
     inline-size: var(--pfa-circle-size);

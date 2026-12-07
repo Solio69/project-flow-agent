@@ -124,6 +124,11 @@ export function PeriodControl({ period, isPeriodEditable, onChangePeriod, period
     setDraft((previous) => previous && { ...previous, date, isDayFocusRequested });
   }
 
+  function resetCalendar(date: string) {
+    setMessage(EMPTY_STRING);
+    setDraft((previous) => previous && { ...previous, date, selection: {}, isDayFocusRequested: true });
+  }
+
   function chooseCalendarDate(date: string) {
     setDraft((previous) => {
       if (!previous) return;
@@ -142,6 +147,7 @@ export function PeriodControl({ period, isPeriodEditable, onChangePeriod, period
         isDisabled={isDisabled}
         message={message}
         onNavigate={navigateCalendar}
+        onReset={resetCalendar}
         onDate={chooseCalendarDate}
         onApply={save}
       />

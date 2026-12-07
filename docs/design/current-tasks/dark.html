@@ -32,9 +32,6 @@
     <symbol id="pfa-icon-chart-column" viewBox="0 0 24 24">
       <path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>
     </symbol>
-    <symbol id="pfa-icon-arrow-left" viewBox="0 0 24 24">
-      <path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>
-    </symbol>
     <symbol id="pfa-icon-calendar-days" viewBox="0 0 24 24">
       <path d="M8 2v4"/><path d="M16 2v4"/><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M3 10h18"/><path d="M8 14h.01"/><path d="M12 14h.01"/><path d="M16 14h.01"/><path d="M8 18h.01"/><path d="M12 18h.01"/><path d="M16 18h.01"/>
     </symbol>
@@ -108,7 +105,7 @@
               <button type="button" class="pfa-button pfa-circle cursor-interaction" data-action="shift-month" data-step="-1" aria-label="Предыдущий месяц">
                 <span class="pfa-icon" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#pfa-icon-chevron-left"/></svg></span>
               </button>
-              <h2 data-calendar-month aria-live="polite"></h2>
+              <h2 aria-live="polite"><button type="button" class="pfa-calendar-month cursor-interaction" data-calendar-month data-action="reset-period"></button></h2>
               <button type="button" class="pfa-button pfa-circle cursor-interaction" data-action="shift-month" data-step="1" aria-label="Следующий месяц">
                 <span class="pfa-icon" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#pfa-icon-chevron-right"/></svg></span>
               </button>
@@ -152,15 +149,7 @@
   </div>
   <section id="pfa-statistics-view" class="pfa-statistics" aria-labelledby="pfa-statistics-heading" hidden>
     <header class="pfa-stats-header">
-      <div class="pfa-stats-title">
-        <button type="button" class="pfa-tool-button cursor-interaction" data-action="close-statistics"
-          aria-label="К текущим задачам" data-tooltip="К текущим задачам" aria-controls="pfa-task-list-view">
-          <span class="pfa-icon" aria-hidden="true">
-            <svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#pfa-icon-arrow-left"/></svg>
-          </span>
-        </button>
-        <h1 id="pfa-statistics-heading" tabindex="-1">Статистика</h1>
-      </div>
+      <h1 id="pfa-statistics-heading" tabindex="-1">Статистика</h1>
       <p class="pfa-stats-period" data-statistics-period></p>
     </header>
     <div class="pfa-stats-charts" data-statistics-charts>
@@ -234,6 +223,7 @@
     --pfa-menu-shadow: #382d451e;
     --pfa-dialog-shadow: #382d4529;
     --pfa-circle-size: 34px;
+    --pfa-row-action-gap: 10px;
     --pfa-panel-inset: 12px;
     --pfa-grip-width: 20px;
     --pfa-page-inset: clamp(12px, 3vw, 24px);
@@ -278,6 +268,8 @@
   #pfa-current-demo h1 { color: var(--pfa-ui-accent); font-size: var(--pfa-heading-size); font-weight: 650; letter-spacing: -.035em; }
   #pfa-current-demo h2 { font: inherit; font-weight: 650; }
   #pfa-current-demo button { font: inherit; color: inherit; }
+  #pfa-current-demo button:where(:not(:disabled, [aria-disabled="true"])) { cursor: pointer; }
+  #pfa-current-demo button:where(:disabled, [aria-disabled="true"]) { cursor: default; }
   #pfa-current-demo input { font: inherit; }
   #pfa-current-demo :is(button, input):focus-visible { outline: 2px solid var(--pfa-control-main); outline-offset: 2px; }
   #pfa-current-demo :is(.pfa-toolbar .pfa-button, .pfa-tool-button, .pfa-circle, .pfa-grip, .pfa-disclosure):focus-visible { outline-color: var(--pfa-ui-accent); }
@@ -303,8 +295,6 @@
     gap: 12px;
     margin-bottom: 16px;
   }
-  #pfa-current-demo .pfa-stats-title { display: flex; align-items: center; gap: 6px; }
-  #pfa-current-demo .pfa-stats-title .pfa-icon { transform: translateY(calc(var(--pfa-heading-size) * .05)); }
   #pfa-current-demo .pfa-stats-period { text-align: end; text-wrap: balance; }
   #pfa-current-demo :is(.pfa-stats-period, .pfa-stats-caption) { color: var(--pfa-muted); font-size: 13px; }
   #pfa-current-demo .pfa-stats-charts { display: grid; gap: 12px; }
@@ -531,7 +521,18 @@
     background: var(--pfa-bg);
   }
   #pfa-current-demo .pfa-calendar-head h2 { color: inherit; font-size: 14px; font-weight: 650; }
-  #pfa-current-demo .pfa-calendar-head h2::first-letter { text-transform: uppercase; }
+  #pfa-current-demo .pfa-calendar-month {
+    display: block;
+    min-block-size: var(--pfa-circle-size);
+    padding: 4px 8px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    box-shadow: none;
+  }
+  #pfa-current-demo .pfa-calendar-month::first-letter { text-transform: uppercase; }
   #pfa-current-demo .pfa-calendar-content { padding: 8px 10px 2px; }
   #pfa-current-demo :is(.pfa-calendar-week, .pfa-calendar-days) {
     display: grid;
@@ -562,6 +563,11 @@
   #pfa-current-demo .pfa-calendar-day.is-end { border-radius: 0 7px 7px 0; border-color: var(--pfa-ui-accent); font-weight: 650; }
   #pfa-current-demo .pfa-calendar-day.is-start:is(.is-end, .is-pending) { border-radius: 7px; }
   #pfa-current-demo .pfa-calendar-day[aria-current="date"] { text-decoration: underline; text-underline-offset: .2em; }
+  #pfa-current-demo .pfa-calendar-day[aria-current="date"]:not([aria-pressed="true"]) {
+    border-color: var(--pfa-ui-accent);
+    background: var(--pfa-control-hover);
+    font-weight: 650;
+  }
   #pfa-current-demo .pfa-calendar-day:focus-visible { outline-offset: -2px; outline-color: var(--pfa-ui-accent); }
   #pfa-current-demo .pfa-calendar-footer {
     display: flex;
@@ -595,7 +601,8 @@
     border-radius: 13px 13px 0 0;
     background: color-mix(in srgb, var(--pfa-project, var(--pfa-border)) 29%, var(--pfa-surface));
   }
-  #pfa-current-demo .pfa-panel-head h2 { flex: 1; }
+  #pfa-current-demo .pfa-panel-head h2 { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
+  #pfa-current-demo .pfa-panel-head .pfa-copy-tail .pfa-title { display: inline; padding-inline: 0; }
   #pfa-current-demo .pfa-panel:has(> .pfa-project-tasks[hidden]) > .pfa-panel-head {
     border-bottom: 0;
     border-radius: 13px;
@@ -630,7 +637,9 @@
     border-radius: 0 0 13px 13px;
   }
   #pfa-current-demo .pfa-today .pfa-row { --pfa-row-accent: var(--pfa-remaining); }
-  #pfa-current-demo .pfa-row-actions { display: flex; align-items: center; flex: none; gap: 10px; }
+  #pfa-current-demo .pfa-row-actions { display: flex; align-items: center; flex: none; gap: var(--pfa-row-action-gap); }
+  #pfa-current-demo .pfa-disband-today { margin-inline-end: calc(var(--pfa-circle-size) + var(--pfa-row-action-gap)); }
+  #pfa-current-demo .pfa-disband-today[aria-disabled="true"] { opacity: .55; cursor: default; }
   #pfa-current-demo .pfa-row:has(:focus-visible) { background: var(--pfa-row-highlight); }
   #pfa-current-demo .pfa-row-actions .pfa-button:is(:focus-visible, :active) { background: var(--pfa-control-hover); }
   #pfa-current-demo .pfa-row.is-done .pfa-title { color: var(--pfa-muted); }
@@ -819,6 +828,13 @@
   }
   #pfa-current-demo .pfa-dialog h2 { flex: 1; font-size: 16px; overflow-wrap: anywhere; }
   #pfa-current-demo .pfa-dialog-body { padding: 14px; }
+  #pfa-current-demo .pfa-clipboard-buffer {
+    position: absolute;
+    inset: 0 auto auto 0;
+    inline-size: 1px;
+    block-size: 1px;
+    opacity: 0;
+  }
   #pfa-current-demo .pfa-dialog footer {
     display: flex;
     flex-wrap: wrap;
@@ -920,11 +936,11 @@
       background: color-mix(in srgb, var(--pfa-confirm-tint) 15%, var(--pfa-task-surface));
       border-color: var(--pfa-confirm-tint);
     }
+    #pfa-current-demo .pfa-calendar-month:hover { background: var(--pfa-control-hover); }
     #pfa-current-demo .pfa-calendar-day:hover { border-color: var(--pfa-ui-accent); }
     #pfa-current-demo .pfa-row:hover { background: var(--pfa-row-highlight); }
     #pfa-current-demo .pfa-title:hover { text-decoration-line: underline; }
-    #pfa-current-demo .pfa-copy-inline:hover { background: var(--pfa-control-hover); }
-    #pfa-current-demo :is(.pfa-grip, .pfa-disclosure):hover { background: color-mix(in srgb, var(--pfa-row-accent, var(--pfa-project)) 28%, var(--pfa-surface)); }
+    #pfa-current-demo :is(.pfa-grip, .pfa-disclosure, .pfa-copy-inline):hover { background: color-mix(in srgb, var(--pfa-row-accent, var(--pfa-project)) 28%, var(--pfa-surface)); }
   }
   @media (prefers-reduced-motion: no-preference) {
     #pfa-current-demo :is(.pfa-button, .pfa-row, .pfa-grip, .pfa-disclosure, .pfa-title, .pfa-menu button) {
@@ -933,11 +949,10 @@
     #pfa-current-demo .pfa-disclosure .pfa-icon { transition: transform 140ms ease; }
   }
   @media (max-width: 410px) {
-    #pfa-current-demo { --pfa-panel-inset: 8px; }
+    #pfa-current-demo { --pfa-panel-inset: 8px; --pfa-row-action-gap: 6px; }
     #pfa-current-demo .pfa-button { padding-inline: 7px; }
     #pfa-current-demo .pfa-circle { padding: 0; }
     #pfa-current-demo .pfa-row { gap: 5px; }
-    #pfa-current-demo .pfa-row-actions { gap: 6px; }
     #pfa-current-demo .pfa-project-emoji { font-size: 15px; }
   }
   @media (pointer: coarse) {
@@ -959,7 +974,8 @@
   const VIEW_ACTION = {
     toggleCompleted: "toggle-completed",
     foldProjects: "fold-projects",
-    backToTop: "back-to-top"
+    backToTop: "back-to-top",
+    resetPeriod: "reset-period"
   };
   const COMPLETED_ICONS = {
     shown: { name: "eye-off", label: "Скрыть выполненные" },
@@ -973,15 +989,23 @@
   const PIE_RADIUS = 126;
   const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
   const SCROLL_EVENT = "scroll";
+  const HISTORY_NAVIGATION_EVENT = "popstate";
+  const STATISTICS_HISTORY_STATE = { screen: "pfa-statistics" };
+  const UNUSED_HISTORY_TITLE = "";
+  const MANUAL_SCROLL_RESTORATION = "manual";
   const SCROLL_BEHAVIOR = { instant: "instant", smooth: "smooth" };
   const PASSIVE_SCROLL = { passive: true };
   const FOCUS_WITHOUT_SCROLL = { preventScroll: true };
+  const REVEAL_TODAY = { block: "nearest", inline: "nearest", behavior: "instant" };
   const TASK_NAME_LIMIT = 200;
   const TASK_NAME_EXTENSION = /\.md$/i;
   const TASK_NAME_LIMIT_ERROR = `Сократите название до ${TASK_NAME_LIMIT} символов без .md`;
   const ACCESSIBLE_LABEL = "aria-label";
+  const LABEL_SEPARATOR = ": ";
+  const RESET_PERIOD_LABEL = "Вернуться к сегодняшней дате и сбросить выбор";
   const TOOLTIP = "data-tooltip";
-  const { toggleCompleted, foldProjects: foldProjectsAction, backToTop } = VIEW_ACTION;
+  const TASK_CHECKBOX = "[data-check]";
+  const { toggleCompleted, foldProjects: foldProjectsAction, backToTop, resetPeriod } = VIEW_ACTION;
   const { shown, hidden } = COMPLETED_ICONS;
   const { expanded, collapsed } = PROJECT_ICONS;
   const { instant, smooth } = SCROLL_BEHAVIOR;
@@ -998,6 +1022,7 @@
   const periodClear = periodControl.querySelector("[data-action='clear-period']");
   const periodPicker = periodControl.querySelector("#pfa-period-picker");
   const calendarMonth = periodPicker.querySelector("[data-calendar-month]");
+  calendarMonth.title = RESET_PERIOD_LABEL;
   const calendarDays = periodPicker.querySelector("[data-calendar-days]");
   const calendarSelection = periodPicker.querySelector("[data-calendar-selection]");
   const periodApply = periodPicker.querySelector("[data-action='apply-period']");
@@ -1023,7 +1048,7 @@
     start: "2026-11-23", end: "2026-11-29", nextId: 9,
     projectOrder: projects.map(project => project.id),
     collapsedProjects: [],
-    lists: { today: [1, 2], blog: [3, 4], agent: [5, 6], act: [7, 8] },
+    lists: { today: [1, 5, 3], blog: [4], agent: [6, 2], act: [7, 8] },
     tasks: {
       1: { project: "blog", title: "Разложить текст на кадры", done: false },
       2: { project: "agent", title: "Проверить сборку", done: true, completedAt: "2026-11-29" },
@@ -1160,6 +1185,11 @@
     return state.lists[group].filter(id => !state.tasks[id].done);
   }
 
+  function visibleCompletionControls(group) {
+    const controls = root.querySelectorAll(`[data-item-group="${group}"] ${TASK_CHECKBOX}:enabled`);
+    return Array.from(controls).filter(control => !control.closest("[hidden]"));
+  }
+
   function taskList(group) {
     const active = activeTaskIds(group);
     const source = state.lists[group];
@@ -1176,6 +1206,7 @@
     const project = projectFor(id);
     const collapsed = state.collapsedProjects.includes(id);
     const contentId = `pfa-project-tasks-${id}`;
+    const lastWord = Math.max(0, project.name.search(/\S+$/));
     return `<section class="pfa-panel" aria-label="${html(project.name)}" style="--pfa-project:var(--pfa-${project.id})"
         data-item-group="projects" data-item-id="${id}">
       <header class="pfa-panel-head">
@@ -1183,7 +1214,11 @@
           aria-label="Список задач проекта «${html(project.name)}»" aria-controls="${contentId}" aria-expanded="${!collapsed}"
           data-tooltip="Свернуть или развернуть задачи">${icon("chevron-right")}</button>
         ${projectEmoji(project)}
-        <h2><span class="pfa-title">${html(project.name)}</span></h2>
+        <h2><span class="pfa-title">${html(project.name.slice(0, lastWord))}</span><span class="pfa-copy-tail">
+          <span class="pfa-title">${html(project.name.slice(lastWord))}</span>
+          <button type="button" class="pfa-copy-inline cursor-interaction" data-action="copy-project-path" data-id="${id}"
+            aria-label="Скопировать путь к файлу проекта «${html(project.name)}»" data-tooltip="Скопировать путь к файлу проекта">${icon("copy")}</button>
+        </span></h2>
         <button type="button" class="pfa-button pfa-circle pfa-plus cursor-interaction"
           data-action="create" data-id="${id}" aria-label="Новая задача: ${html(project.name)}">${icon("plus")}</button>
         <button type="button" class="pfa-button pfa-circle cursor-interaction" data-action="archive-project" data-id="${id}"
@@ -1202,6 +1237,11 @@
     lists.innerHTML = `<section class="pfa-panel pfa-today" aria-labelledby="pfa-today-heading">
       <header class="pfa-panel-head">
         <h2 id="pfa-today-heading">Сегодня</h2>
+        <button type="button" class="pfa-button pfa-circle pfa-disband-today cursor-interaction"
+          data-action="disband-today" aria-label="Расформировать «Сегодня»" data-tooltip="Расформировать «Сегодня»"
+          aria-haspopup="dialog" aria-disabled="${state.lists.today.length === 0}">
+          ${icon("arrow-down")}
+        </button>
       </header>
       ${taskList("today")}
     </section>${state.projectOrder.map(projectPanel).join("")}`;
@@ -1274,6 +1314,8 @@
   let taskListScroll = TOP_SCROLL_OFFSET;
 
   function showStatistics(isOpen) {
+    const isStatisticsVisible = !statisticsView.hidden;
+    if (isOpen === isStatisticsVisible) return;
     if (isOpen) {
       taskListScroll = window.scrollY;
       renderStatistics();
@@ -1283,7 +1325,9 @@
     root.setAttribute("aria-labelledby", isOpen ? statisticsHeading.id : heading.id);
     const focus = isOpen ? statisticsHeading : buttonForAction("open-statistics");
     focus.focus(FOCUS_WITHOUT_SCROLL);
-    window.scrollTo({ top: isOpen ? TOP_SCROLL_OFFSET : taskListScroll, behavior: instant });
+    const scrollTop = isOpen ? TOP_SCROLL_OFFSET : taskListScroll;
+    bottomRail.hidden = scrollTop <= TOP_SCROLL_OFFSET;
+    window.scrollTo({ top: scrollTop, behavior: instant });
     syncBackToTop();
   }
 
@@ -1462,14 +1506,16 @@
     return dateKey(now.getFullYear(), now.getMonth(), now.getDate());
   }
 
-  function renderCalendar(focusDate) {
+  function renderCalendar(focusDate, isScrollRequested = false) {
     const { month, start, end } = periodDraft;
     const first = calendarDate(month);
     const year = first.getUTCFullYear();
     const index = first.getUTCMonth();
     const offset = (first.getUTCDay() + 6) % 7;
     const today = todayKey();
-    calendarMonth.textContent = `${monthName.format(first)} ${year}`;
+    const heading = `${monthName.format(first)} ${year}`;
+    calendarMonth.textContent = heading;
+    calendarMonth.setAttribute(ACCESSIBLE_LABEL, `${heading}${LABEL_SEPARATOR}${RESET_PERIOD_LABEL}`);
     calendarDays.innerHTML = Array.from({ length: 42 }, (_, cell) => {
       const value = dateKey(year, index, cell - offset + 1);
       const date = calendarDate(value);
@@ -1484,7 +1530,11 @@
     }).join("");
     calendarSelection.textContent = start && end ? periodText(start, end) : start ? "Выбери дату окончания" : "Выбери дату начала";
     periodApply.disabled = !start || !end;
-    if (focusDate) calendarDays.querySelector(`[data-date="${focusDate}"]`)?.focus(FOCUS_WITHOUT_SCROLL);
+    if (focusDate) {
+      const focusedDay = calendarDays.querySelector(`[data-date="${focusDate}"]`);
+      if (isScrollRequested) focusedDay?.scrollIntoView(REVEAL_TODAY);
+      focusedDay?.focus(FOCUS_WITHOUT_SCROLL);
+    }
   }
 
   function togglePeriodPicker() {
@@ -1612,6 +1662,72 @@
     });
   }
 
+  function disbandToday(source) {
+    if (!state.lists.today.length) return;
+    openDialog({
+      title: "Расформировать «Сегодня»?",
+      symbol: icon("arrow-down"),
+      content: "<p>Задачи из «Сегодня» вернутся в начало очередей своих проектов.</p>",
+      label: "Расформировать",
+      danger: true,
+      dismissOnBackdrop: true,
+      source,
+      onSubmit() {
+        const today = state.lists.today;
+        const affected = new Set(today.map(taskId => state.tasks[taskId].project));
+        for (const project of affected) {
+          const returned = today.filter(taskId => state.tasks[taskId].project === project);
+          state.lists[project] = [...returned, ...state.lists[project]];
+        }
+        state.lists.today = [];
+        state.collapsedProjects = state.collapsedProjects.filter(project => !affected.has(project));
+        update("Задачи возвращены в начало очередей");
+      }
+    });
+  }
+
+  function trySelectionCopy(path) {
+    const buffer = document.createElement("textarea");
+    buffer.className = "pfa-clipboard-buffer";
+    buffer.value = path;
+    buffer.readOnly = true;
+    root.append(buffer);
+    buffer.select();
+    try {
+      return document.execCommand("copy");
+    } catch {
+      return false;
+    } finally {
+      buffer.remove();
+    }
+  }
+
+  async function copyProjectPath(id, source) {
+    const { name } = projectFor(id);
+    const path = `D:\\anastasiaStorage\\Проекты\\${name}\\${name}.md`;
+    try {
+      await navigator.clipboard.writeText(path);
+    } catch {
+      const isCopied = trySelectionCopy(path);
+      source.focus(FOCUS_WITHOUT_SCROLL);
+      if (!isCopied && !dialog.open) {
+        openDialog({
+          title: "Путь к файлу проекта",
+          symbol: icon("copy"),
+          content: `<label class="pfa-task-name">
+            <input name="projectPath" value="${html(path)}" readonly>
+            <span>Нажмите Ctrl+C, чтобы скопировать выделенный путь</span>
+          </label>`,
+          dismissOnBackdrop: true,
+          source
+        });
+        fields.querySelector("[name=projectPath]").select();
+      }
+      if (!isCopied) return;
+    }
+    flash("Путь к файлу проекта скопирован");
+  }
+
   function move(group, id) {
     removeFrom(group, id);
     const task = state.tasks[id];
@@ -1696,6 +1812,12 @@
       case "period": togglePeriodPicker(); break;
       case "clear-period": savePeriod(null, null); break;
       case "shift-month": shiftCalendarMonth(Number(control.dataset.step)); break;
+      case resetPeriod: {
+        const today = todayKey();
+        periodDraft = { month: monthStart(today), start: null, end: null };
+        renderCalendar(today, true);
+        break;
+      }
       case "period-day": selectPeriodDay(control.dataset.date); break;
       case "apply-period": savePeriod(periodDraft.start, periodDraft.end); break;
       case "toggle-project": toggleProject(control, id); break;
@@ -1708,8 +1830,10 @@
         update();
         break;
       case backToTop: scrollToTop(control); break;
-      case "open-statistics": showStatistics(true); break;
-      case "close-statistics": showStatistics(false); break;
+      case "open-statistics":
+        window.history.pushState(STATISTICS_HISTORY_STATE, UNUSED_HISTORY_TITLE);
+        showStatistics(true);
+        break;
       case "create": namedTask({ project: id, source: control }); break;
       case "archive-project": archiveProject(id, control); break;
       case "move": move(group, taskId); break;
@@ -1725,6 +1849,8 @@
         });
         break;
       case "copy-path": flash("Путь к заметке скопирован"); break;
+      case "copy-project-path": void copyProjectPath(id, control); break;
+      case "disband-today": disbandToday(control); break;
       case "move-project": transferTask(currentMenu.group, selectedId, currentMenu.trigger); break;
       case "queue":
         removeFrom(currentMenu.group, selectedId);
@@ -1743,13 +1869,24 @@
 
   root.addEventListener("change", event => {
     const input = event.target;
-    if (!input.matches("[data-check]")) return;
+    if (!input.matches(TASK_CHECKBOX)) return;
     const id = Number(input.dataset.check);
     const group = input.closest(".pfa-row").dataset.itemGroup;
-    const previousIndex = activeTaskIds(group).indexOf(id);
     const restoreFocus = document.activeElement === input;
+    const previousIndex = restoreFocus ? visibleCompletionControls(group).indexOf(input) : -1;
     const task = state.tasks[id];
     const { checked: isChecked } = input;
+    const returnsToProject = isChecked && group === "today";
+    if (returnsToProject) {
+      const { project } = task;
+      const projectTasks = state.lists[project];
+      if (!projectTasks) {
+        input.checked = false;
+        return;
+      }
+      state.lists.today = state.lists.today.filter(taskId => taskId !== id);
+      projectTasks.push(id);
+    }
     task.done = isChecked;
     state.completedOrder = state.completedOrder.filter(taskId => taskId !== id);
     if (isChecked) {
@@ -1758,10 +1895,11 @@
     } else delete task.completedAt;
     update();
     if (restoreFocus) {
-      const active = activeTaskIds(group);
-      const next = active[Math.min(previousIndex, active.length - 1)];
-      const checkbox = root.querySelector(`[data-check="${id}"]`) || root.querySelector(`[data-check="${next}"]`);
-      (checkbox || completedToggle).focus(FOCUS_WITHOUT_SCROLL);
+      const controls = visibleCompletionControls(group);
+      const sameCheckbox = controls.find(control => Number(control.dataset.check) === id);
+      const next = controls[Math.min(previousIndex, controls.length - 1)];
+      const target = sameCheckbox ?? next ?? completedToggle;
+      target.focus();
     }
   });
 
@@ -1877,7 +2015,12 @@
   });
 
   window.addEventListener(SCROLL_EVENT, syncBackToTop, PASSIVE_SCROLL);
+  window.history.scrollRestoration = MANUAL_SCROLL_RESTORATION;
+  window.addEventListener(HISTORY_NAVIGATION_EVENT, ({ state: navigationState }) => {
+    showStatistics(navigationState?.screen === STATISTICS_HISTORY_STATE.screen);
+  });
   render();
+  showStatistics(window.history.state?.screen === STATISTICS_HISTORY_STATE.screen);
   syncBackToTop();
 })();
 </script>
