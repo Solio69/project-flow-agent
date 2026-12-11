@@ -1,17 +1,19 @@
 import type { List, Nodes, PhrasingContent } from "mdast";
 import { EMPTY_STRING } from "../../../../shared/lib";
 import { noteName } from "../../../../shared/lib/note-path";
+import { periodDateSchema } from "../period-properties";
 import {
   HISTORY_CHECKBOX, HISTORY_EXTERNAL_LINK, HISTORY_HEADING, HISTORY_ISO_HEADING, HISTORY_LINE_BREAK,
-  HISTORY_LINK_ESCAPE, HISTORY_MARKDOWN_DESTINATION, HISTORY_WIKI_LINK, LEGACY_HISTORY_PERIOD,
+  HISTORY_LINK_ESCAPE, HISTORY_MARKDOWN_DESTINATION, HISTORY_MONTH_HEADING, HISTORY_WIKI_LINK,
+  LEGACY_HISTORY_PERIOD, LEGACY_HISTORY_RANGE, MONTH_LENGTH,
 } from "./constants";
 import { historyMarkdownContext, isEscaped, maskRange } from "./markdown-context";
 
 export type HistoryReference = { link: string; raw: string; target: string; offset: number; targetOffset: number; isAngleLink?: boolean };
-export type HistoryPeriodContext = { line: number; label: string };
 export type HistoryRow = {
   line: number; title: string; reference?: HistoryReference; project?: string; projectReference?: HistoryReference;
-  legacyPeriod?: HistoryPeriodContext; legacyDate?: string;
+  historyMonth?: string; historyDay?: string; recordedCompletionDate?: string;
+  rootLine?: { start: number; end: number; next: number };
 };
 type InlineReference = { title?: string; reference?: HistoryReference };
 type HistoryHeading = { index: number; text: string; depth: number };
@@ -81,16 +83,31 @@ function containsDefinition(node: Nodes): boolean {
   return node.type === "definition" || ("children" in node && node.children.some(containsDefinition));
 }
 
+function legacyHistoryMonth(heading: string) {
+  const range = LEGACY_HISTORY_RANGE.exec(heading);
+  if (!range) return;
+  const [, firstDay, firstMonth, firstYear, lastDay, lastMonth, lastYear] = range;
+  const year = firstYear ?? lastYear;
+  if (!year || firstMonth !== lastMonth || (firstYear && lastYear && firstYear !== lastYear)) return;
+  const month = `${year}-${firstMonth}`;
+  const start = `${month}-${firstDay}`;
+  const end = `${month}-${lastDay}`;
+  if (HISTORY_MONTH_HEADING.test(month) && start <= end && periodDateSchema.safeParse(start).success && periodDateSchema.safeParse(end).success)
+    return month;
+}
+
 export function parseHistoryDocument(markdown: string) {
-  const { source, tree } = historyMarkdownContext(markdown);
+  const { source, tree, obsidianComments } = historyMarkdownContext(markdown);
   const rows: HistoryRow[] = [];
   const headings: HistoryHeading[] = [];
   const singleLineRootItems = new Map<number, number>();
   const comments: { line: number; text: string }[] = [];
   let project: string | undefined;
   let projectReference: HistoryReference | undefined;
-  let legacyPeriod: HistoryPeriodContext | undefined;
-  let legacyDate: { depth: number; label: string } | undefined;
+  let isLegacyPeriod = false;
+  let explicitMonth: string | undefined;
+  let legacyMonth: string | undefined;
+  let dayHeading: { depth: number; date: string } | undefined;
 
   function readList(list: List, isRoot: boolean) {
     for (const item of list.children) {
@@ -114,12 +131,21 @@ export function parseHistoryDocument(markdown: string) {
           const task = text.slice(checkbox.length).trim();
           const link = paragraph.type === "paragraph" ? inlineReference(paragraph.children, markdown, source, taskStart) : undefined;
           const { title, reference } = link ?? {};
-          if (task || reference) rows.push({ line, title: title ?? task, reference, project, projectReference, legacyPeriod, legacyDate: legacyDate?.label });
+          let rootLine: HistoryRow["rootLine"];
           if (isRoot && item.position?.end.line === line && item.position.start.column === 1 && reference) {
+            const start = item.position.start.offset ?? 0;
             const end = item.position.end.offset ?? start;
             const separator = HISTORY_LINE_BREAK.exec(source.slice(end));
-            if (separator?.index === 0) singleLineRootItems.set(reference.offset, end + separator[0].length);
+            const lineEnd = separator ? end + separator.index : source.length;
+            const next = lineEnd + (separator?.[0].length ?? 0);
+            rootLine = { start, end: lineEnd, next };
+            if (separator?.index === 0) singleLineRootItems.set(reference.offset, next);
           }
+          if (task || reference) rows.push({
+            line, title: title ?? task, reference, project, projectReference,
+            historyMonth: explicitMonth ?? legacyMonth, historyDay: dayHeading?.date,
+            recordedCompletionDate: explicitMonth ? dayHeading?.date : undefined, rootLine,
+          });
         }
       }
       for (const child of item.children) if (child.type === "list") readList(child, false);
@@ -137,14 +163,19 @@ export function parseHistoryDocument(markdown: string) {
       if (depth <= 2) {
         project = undefined;
         projectReference = undefined;
-        legacyPeriod = LEGACY_HISTORY_PERIOD.test(title) ? { line: start.line, label: title } : undefined;
-        legacyDate = undefined;
+        isLegacyPeriod = LEGACY_HISTORY_PERIOD.test(title);
+        explicitMonth = depth === 2 && HISTORY_MONTH_HEADING.test(title) ? title : undefined;
+        legacyMonth = isLegacyPeriod ? legacyHistoryMonth(title) : undefined;
+        dayHeading = undefined;
       } else if (HISTORY_ISO_HEADING.test(title)) {
         project = undefined;
         projectReference = undefined;
-        legacyDate = legacyPeriod ? { depth, label: title } : undefined;
+        const month = title.slice(0, MONTH_LENGTH);
+        const isWithinSection = isLegacyPeriod || (depth === 3 && explicitMonth === month);
+        dayHeading = isWithinSection && HISTORY_MONTH_HEADING.test(month) && periodDateSchema.safeParse(title).success
+          ? { depth, date: title } : undefined;
       } else {
-        if (legacyDate && depth <= legacyDate.depth) legacyDate = undefined;
+        if (dayHeading && depth <= dayHeading.depth) dayHeading = undefined;
         const label = inlineReference(node.children, markdown, source, start.offset ?? 0);
         project = label?.title ?? title;
         projectReference = label?.reference;
@@ -153,7 +184,7 @@ export function parseHistoryDocument(markdown: string) {
     if (node.type === "list") readList(node, true);
     if (node.type === "html" && start.line === end.line) comments.push({ line: start.line - 1, text: node.value.trim() });
   }
-  return { rows, headings, singleLineRootItems, comments, hasDefinitions: containsDefinition(tree) };
+  return { rows, headings, singleLineRootItems, comments, obsidianComments, hasDefinitions: containsDefinition(tree) };
 }
 
 export type HistoryDocument = ReturnType<typeof parseHistoryDocument>;

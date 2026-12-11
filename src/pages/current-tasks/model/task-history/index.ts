@@ -3,7 +3,7 @@ import { parseHistoryDocument } from "./parse-document";
 
 export { HISTORY_COPY, HISTORY_ICON, TASK_HISTORY_FILE } from "./constants";
 export { parseHistoryDocument, type HistoryDocument } from "./parse-document";
-export { appendHistoryTask, prepareHistoryTask, type HistoryInsertion } from "./history-insertion";
+export { appendHistoryTask, prepareHistoryRowDate, prepareHistoryTask, type HistoryInsertion } from "./history-insertion";
 
 export type HistorySelection = { line: number; title: string; id?: string; notePath?: string };
 export type HistoryFailure = { title: string; message: string };

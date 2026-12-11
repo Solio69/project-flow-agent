@@ -46,12 +46,13 @@ export function calculateTaskStatistics(groups: LinkedTaskGroup[], period?: Task
   const entries = new Map<string, TaskEntry>();
   for (const { group: { tasks }, projectKey, index } of grouped) {
     for (const task of tasks) {
-      const { completed: isCompleted, completedAt, id, notePath: taskPath, projectPath } = task;
+      const { completed: isCompleted, completedAt, id, notePath: taskPath, projectPath, isCompletionRecorded } = task;
       const stableId = id ?? (taskPath ? idByPath.get(taskPath) : undefined);
       const key = stableId ? `id:${stableId}` : taskPath ? `path:${taskPath}` : `row:${index}:${task.line}`;
       const linkedProject = projectPath && projects.has(projectPath) ? projectPath : undefined;
       const previous = entries.get(key);
-      const isPreferredCompletion = previous && isCompleted && (!previous.task.completed || (!previous.task.completedAt && completedAt));
+      const isPreferredCompletion = previous && isCompleted && (!previous.task.completed ||
+        (isCompletionRecorded && !previous.task.isCompletionRecorded) || (!previous.task.completedAt && completedAt));
       const selectedTask = isPreferredCompletion ? task : previous?.task ?? task;
       entries.set(key, {
         task: selectedTask,

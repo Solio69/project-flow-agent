@@ -7,8 +7,8 @@ import { isEditableList, rewriteTaskLink, TASK_EDIT_COPY, TaskEditError, type Ta
 import { isTodayGroup } from "../model/task-group";
 import { parseCurrentTasks } from "../model/parse-current-tasks";
 import {
-  appendHistoryTask, HISTORY_COPY, parseTaskHistory, prepareHistoryTask, updateHistoryTargets,
-  type HistoryFailure, type HistoryInsertion, type HistorySelection,
+  appendHistoryTask, HISTORY_COPY, parseHistoryDocument, parseTaskHistory, prepareHistoryRowDate, prepareHistoryTask,
+  updateHistoryTargets, type HistoryFailure, type HistorySelection,
 } from "../model/task-history";
 import { appendHistoryJournal, historyJournals, matchesHistoryJournal, removeHistoryJournal, type HistoryJournal } from "../model/task-history/journal";
 import { prepareHistoryRowRestore } from "../model/task-history/restore-current-row";
@@ -17,7 +17,7 @@ import { describeTaskProjects } from "../model/task-projects";
 import { projectFolder } from "../model/project-folder";
 import { readCurrentTasks } from "./read-current-tasks";
 import { createHistoryFileIndex, type HistoryFileIndex } from "./history-file-index";
-import { createHistoryReferenceIndex, type HistoryReferenceIndex } from "./history-reference-index";
+import { createHistoryReferenceIndex, type HistoryAddition, type HistoryReferenceIndex } from "./history-reference-index";
 import { METADATA_CHANGED, VAULT_EVENTS } from "./constants";
 import { resolveHistoryFile, taskHistoryPath } from "./read-task-history";
 import { resolveProjectFolder } from "./resolve-project-folder";
@@ -26,7 +26,7 @@ import { moveTaskFileAndUpdateList, taskFilePathIn } from "./task-file-move";
 import { isLinkToTaskPath, taskLinkName } from "./task-file-move-links";
 
 const {
-  failed, historyChanged, invalidReference, missingOwner, missingTask, transferLog,
+  ambiguousDate, failed, historyChanged, invalidReference, missingOwner, missingTask, transferLog,
 } = HISTORY_COPY;
 const { conflict, duplicateTask } = TASK_EDIT_COPY;
 const { archiveMissing, partial } = TASK_ARCHIVE_COPY;
@@ -133,6 +133,10 @@ function restorePreviousLinks(app: App, path: string, previous: string, file: TF
   return removeHistoryJournal(normalized, journal);
 }
 
+function hasConflictingDates(dates?: ReadonlySet<string>) {
+  return (dates?.size ?? 0) > 1;
+}
+
 async function recordInHistory(
   app: App, index: HistoryFileIndex, references: HistoryReferenceIndex,
   path: string, file: TFile, projectPath: string, id?: string,
@@ -155,17 +159,31 @@ async function recordInHistory(
   }
   const revision = references.getRevision();
   const existing = references.forMarkdown(history, normalized);
-  let taskLinks = existing.linked.get(file);
+  const record = existing.linked.get(file);
+  const { links, dates } = record ?? {};
+  const [recordedDate] = dates ?? [];
+  let taskLinks = links;
   if (pending && !taskLinks) throw new TaskEditError(historyChanged);
   if (id && await index.hasDuplicateId(existing.linked.keys(), file, id)) throw new TaskEditError(duplicateTask);
+  if (hasConflictingDates(dates)) throw new TaskEditError(ambiguousDate);
   let next = normalized;
-  let addition: { target: TFile; links: string[]; insertion: HistoryInsertion } | undefined;
+  const expectedDate = recordedDate ?? completedAt;
+  let addition: HistoryAddition | undefined;
+  let repaired: ReturnType<typeof prepareHistoryRowDate>;
   if (!taskLinks) {
     const insertion = prepareHistoryTask(previous, projectPath, taskPath, completedAt, existing);
     taskLinks = [taskPath];
     if (!insertion || !references.confirms(taskLinks, file)) throw new TaskEditError(invalidReference);
     next = insertion.markdown;
-    addition = { target: file, links: taskLinks, insertion };
+    addition = { target: file, links: taskLinks, recordedDate: completedAt, insertion };
+  } else if (completedAt && !recordedDate) {
+    const [link] = taskLinks;
+    const document = existing.document ?? parseHistoryDocument(normalized);
+    const { rows } = document;
+    const row = taskLinks.length === 1 ? rows.find(({ reference }) => reference?.link === link) : undefined;
+    repaired = row && prepareHistoryRowDate(normalized, projectPath, completedAt, row, document);
+    if (!repaired) throw new TaskEditError(ambiguousDate);
+    next = repaired.markdown;
   }
   const verifiedLinks = taskLinks;
   if (next !== previous) {
@@ -192,12 +210,16 @@ async function recordInHistory(
     const { mtime: latestMtime, size: latestSize } = latest.stat;
     const markdown = await vault.read(latest);
     if (vault.getFileByPath(path) !== latest || latest.stat.mtime !== latestMtime || latest.stat.size !== latestSize) return false;
-    const links = latest === history && markdown === next ? verifiedLinks : references.forMarkdown(latest, markdown).linked.get(file);
-    return links !== undefined && references.confirms(links, file);
+    const updated = references.forMarkdown(latest, markdown).linked.get(file);
+    if (!updated) return false;
+    const { links, dates } = updated;
+    if (hasConflictingDates(dates)) return false;
+    return (!expectedDate || dates.has(expectedDate)) && references.confirms(links, file);
   };
   if (contents !== next) throw new TaskEditError(historyChanged);
   assertHistory();
-  references.save(history, contents, existing, addition);
+  if (repaired) references.forMarkdown(history, contents, repaired.document);
+  else references.save(history, contents, existing, addition);
   return { assertHistory, verifyAfterWrite };
 }
 

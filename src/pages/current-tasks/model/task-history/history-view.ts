@@ -4,42 +4,48 @@ import { MONTH_LENGTH } from "./constants";
 
 export type HistoryViewTask = { task: LinkedTask; project: string; emoji?: string };
 type HistoryDay = { date: string; tasks: HistoryViewTask[] };
-type HistoryMonth = { month: string; days: HistoryDay[]; taskCount: number };
-type UndatedTasks = { line: number; period?: string; labels: Map<string | undefined, HistoryViewTask[]> };
+type HistoryMonth = { month: string; days: HistoryDay[]; withoutDay: HistoryViewTask[]; taskCount: number };
 
 export function groupHistoryForView(groups: readonly LinkedHistoryGroup[], period?: TaskPeriod) {
   const dated = new Map<string, HistoryViewTask[]>();
-  const undatedByPeriod = new Map<number, UndatedTasks>();
-  for (const { tasks, title: project, projectEmoji: emoji, legacyPeriod, legacyDate, legacyProject } of groups) {
+  const months = new Map<string, HistoryMonth>();
+  const undated: HistoryViewTask[] = [];
+
+  function monthGroup(month: string) {
+    const existing = months.get(month);
+    if (existing) return existing;
+    const group: HistoryMonth = { month, days: [], withoutDay: [], taskCount: 0 };
+    months.set(month, group);
+    return group;
+  }
+
+  for (const { tasks, title, projectEmoji: emoji, historyMonth, historyDay, historyProject } of groups) {
     for (const task of tasks) {
       const { completedAt } = task;
-      if (completedAt) {
-        if (period && (completedAt < period.start || completedAt > period.end)) continue;
-        const day = dated.get(completedAt) ?? [];
-        day.push({ task, project, emoji });
-        dated.set(completedAt, day);
-      } else if (!period) {
-        const line = legacyPeriod?.line ?? 0;
-        const group = undatedByPeriod.get(line) ?? { line, period: legacyPeriod?.label, labels: new Map() };
-        const entries = group.labels.get(legacyDate) ?? [];
-        entries.push({ task, project: legacyProject ?? project, emoji });
-        group.labels.set(legacyDate, entries);
-        undatedByPeriod.set(line, group);
-      }
+      if (period && (!completedAt || completedAt < period.start || completedAt > period.end)) continue;
+      const date = completedAt ?? historyDay;
+      const project = completedAt ? title : historyProject ?? title;
+      const entry = { task, project, emoji };
+      if (date) {
+        const day = dated.get(date) ?? [];
+        day.push(entry);
+        dated.set(date, day);
+      } else if (historyMonth) {
+        const month = monthGroup(historyMonth);
+        month.withoutDay.push(entry);
+        month.taskCount++;
+      } else undated.push(entry);
     }
   }
 
   const days = [...dated].sort(([first], [second]) => second.localeCompare(first)).map(([date, tasks]) => ({ date, tasks }));
-  const months = new Map<string, HistoryMonth>();
   if (!period) {
     for (const day of days) {
       const month = day.date.slice(0, MONTH_LENGTH);
-      const group = months.get(month) ?? { month, days: [], taskCount: 0 };
+      const group = monthGroup(month);
       group.days.push(day);
       group.taskCount += day.tasks.length;
-      months.set(month, group);
     }
   }
-  const undated = [...undatedByPeriod.values()].map(({ line, period, labels }) => ({ line, period, labels: [...labels] }));
-  return { days, months: [...months.values()], undated };
+  return { days, months: [...months.values()].sort((first, second) => second.month.localeCompare(first.month)), undated };
 }

@@ -48,6 +48,7 @@ function nextComment(text: string, from: number) {
 export function historyMarkdownContext(markdown: string) {
   let source = maskFrontmatter(markdown);
   let tree = fromMarkdown(source);
+  const obsidianComments: { start: number; end: number }[] = [];
   let opening = nextComment(source, 0);
   while (opening !== -1) {
     const ranges = protectedRanges(tree);
@@ -58,9 +59,10 @@ export function historyMarkdownContext(markdown: string) {
     if (opening === -1) break;
     const closing = nextComment(source, opening + OBSIDIAN_COMMENT.length);
     const end = closing === -1 ? source.length : closing + OBSIDIAN_COMMENT.length;
+    obsidianComments.push({ start: opening, end });
     source = maskRange(source, opening, end);
     tree = fromMarkdown(source);
     opening = nextComment(source, end);
   }
-  return { source, tree };
+  return { source, tree, obsidianComments };
 }

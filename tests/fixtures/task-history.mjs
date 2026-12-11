@@ -36,13 +36,21 @@ const legacy = `# История задач\n\n${legacyPeriod}\r\n\r\n### Ста
 const hiddenLink = `- [x] ${archiveLink}\n`;
 const codeFence = "```";
 const backtick = "`";
+const recordedSection = `## ${dated.slice(0, 7)}\n\n### ${dated}\n\n#### [[${projectPath}]]\n`;
+const formattedAlias = `[[${archiveTaskCase.taskPath}|_Черновик_]]`;
+export const historyDateConflictCase = {
+  original: `${recordedSection}- [x] ${archiveLink}\n`,
+  inserted: `${recordedSection.replace(dated, "2026-11-27")}- [x] [[${archiveTaskCase.taskPath}|Другая дата]]\n\n`,
+};
 export const historyTransferCase = {
   before: `${properties}\n## Сегодня\n- [x] [[${archiveTaskCase.taskPath}|Черновик]]\n## [[Мастерская]]\n`,
   working: `${properties}\n## Сегодня\n- [x] [[${renameTaskCase.oldPath}|Черновик]]\n## [[Мастерская]]\n`,
   after: `${properties}\n## Сегодня\n## [[Мастерская]]\n`,
   history: legacy,
   historyWithMarkdown: `${legacy}- [x] ${archiveLink}\n`,
-  historyWithFormattedAlias: `${legacy}- [x] [[${archiveTaskCase.taskPath}|_Черновик_]]\n`,
+  historyWithFormattedAlias: `${legacy}- [x] ${formattedAlias}\n`,
+  historyWithRecordedMarkdown: `${legacy}\n${recordedSection}- [x] ${archiveLink}\n`,
+  historyWithRecordedAlias: `${legacy}\n${recordedSection}- [x] ${formattedAlias}\n`,
   visibleCommonMarkHistories: [
     { name: "вложенная задача", markdown: `${legacy}- Задачи проекта:\n    - [x] ${archiveLink}\n` },
     { name: "вложенная задача после продолжения текста", markdown: `${legacy}- Задачи\nпроекта:\n    - [x] [[${archiveTaskCase.taskPath}]]\n` },

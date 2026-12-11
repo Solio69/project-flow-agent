@@ -13,7 +13,7 @@ import { test } from "node:test";
 import { build } from "esbuild";
 import { cloneElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { historyFile, historyTransferCase } from "./fixtures/task-history.mjs";
+import { historyDateConflictCase, historyFile, historyTransferCase } from "./fixtures/task-history.mjs";
 import { appendExternalListEdit, createClipboardFixture, createCurrentTasksFixture } from "./fixtures/current-tasks.mjs";
 import {
   createTaskAlreadyToday, createTaskMarkdown, danglingCreateTaskMarkdown, danglingHeadingTaskMarkdown, duplicateCases,
@@ -641,6 +641,110 @@ async function openHistoryFixture(t, { isArchived = true, markdown, taskMarkdown
   return { ...fixture, vault, history, props: () => fixture.mounts.at(-1).element.props };
 }
 
+test("перенос добавляет день существующей строке истории с сохранением текста и ссылки", async (t) => {
+  const { month, day } = historyTransferCase;
+  const { taskPath } = archiveTaskCase;
+  const line = `- [x] [[${taskPath}|Мой _черновик_]] %% Моя пометка %%`;
+  const previous = `${month}\n\n### Мастерская\n- [x] Соседняя задача\n${line}`;
+  const { props, history, vault } = await openHistoryFixture(t, { historyMarkdown: previous });
+  const result = await props().onMoveToHistory();
+  assert.equal(result.moved, 1, JSON.stringify(result.failures));
+  const saved = await vault.read(history);
+  assert.match(saved, /### Мастерская\n- \[x\] Соседняя задача/u);
+  assert.ok(saved.includes(`### ${day}\n\n#### [[Мастерская/Мастерская.md]]\n${line}`));
+  const rows = props().state.document.historyGroups.flatMap(({tasks}) => tasks);
+  const [linked, duplicate] = rows.filter(({ notePath }) => notePath === taskPath);
+  assert.equal(linked?.completedAt, day);
+  assert.equal(linked.isCompletionRecorded, true);
+  assert.equal(duplicate, undefined);
+});
+
+test("неоднозначная существующая запись без дня сохраняется вместе с текущей строкой", async (t) => {
+  const row = `- [x] ${historyTransferCase.markdownLink}\n`;
+  const project = "### Мастерская";
+  const sections = [
+    `${project}\n${row}${row}`,
+    `${project}\n- Задачи проекта:\n    ${row}`,
+    `### 2026-11-27\n#### Мастерская\n${row}\n### 2026-11-29\n#### Мастерская\n${row}`,
+    `### ${historyTransferCase.day}\n#### [[Мастерская/Мастерская.md]]\nТекст дня\n\n${project}\nВидимый текст проекта\n\n` +
+      `${row.trimEnd()} %% Начало комментария\nПродолжение\n%%\n`,
+  ];
+  for (const section of sections) {
+    const previous = `${historyTransferCase.month}\n\n${section}`;
+    const { props, history, vault, controls } = await openHistoryFixture(t, { historyMarkdown: previous });
+    const result = await props().onMoveToHistory();
+    assert.equal(result.moved, 0);
+    assert.equal(result.failures.length, 1);
+    assert.equal(controls.markdown, historyTransferCase.before);
+    assert.equal(await vault.read(history), previous);
+  }
+});
+
+test("пакет после двух вставок сохраняет прежний день и восстанавливает строку при его потере", async (t) => {
+  const { month, taskBody, day, after } = historyTransferCase;
+  const priorDay = "2026-11-27";
+  const third = archiveTaskCase.taskPath;
+  const paths = ["Первый новый", "Второй новый"].map((title) => `${archiveTaskCase.folder}/${title}.md`);
+  const row = (path) => `- [x] [[${path}]]\n`;
+  const thirdRow = row(third);
+  const previous = `${month}\n\n### ${priorDay}\n\n#### [[Мастерская/Мастерская.md]]\n${thirdRow}`;
+  const { props, history, vault, controls, emitModify } = await openHistoryFixture(t, { historyMarkdown: previous });
+  for (const [index, path] of paths.entries())
+    await vault.create(path, taskBody.replace("tsk_example", `tsk_prior_day_${index}`));
+  controls.markdown = `${after}${paths.map(row).join("")}${thirdRow}`;
+  await emitModify();
+  let written = 0;
+  controls.afterSourceCallback = async () => {
+    if (++written !== 3) return;
+    controls.afterSourceCallback = undefined;
+    await vault.process(history, (markdown) => markdown.replace(`### ${priorDay}`, "### Изменённый заголовок"));
+  };
+  const result = await props().onMoveToHistory();
+  assert.equal(result.moved, 2, JSON.stringify(result.failures));
+  assert.equal(result.failures.length, 1);
+  assert.equal(controls.markdown, `${after}${thirdRow}`);
+  const saved = await vault.read(history);
+  assert.ok(saved.includes(`### Изменённый заголовок\n\n#### [[Мастерская/Мастерская.md]]\n${thirdRow}`));
+  assert.ok(saved.includes(`### ${day}`));
+  for (const path of paths) assert.ok(saved.includes(row(path)));
+  const restored = await vault.process(history, (markdown) => markdown.replace("### Изменённый заголовок", `### ${priorDay}`));
+  assert.equal((await props().onMoveToHistory()).moved, 1);
+  assert.equal(await vault.read(history), restored);
+  const rows = props().state.document.historyGroups.flatMap(({tasks}) => tasks);
+  const [linked, duplicate] = rows.filter(({ notePath }) => notePath === third);
+  assert.equal(linked?.completedAt, priorDay);
+  assert.equal(duplicate, undefined);
+});
+
+test("вторая дата после callback восстанавливает текущую строку, повтор после исправления не создаёт дубль", async (t) => {
+  const { original, inserted } = historyDateConflictCase;
+  const { before, after, day } = historyTransferCase;
+  const { props, history, vault, controls } = await openHistoryFixture(t, { historyMarkdown: original });
+  const conflicting = `${inserted}${original}`;
+  controls.afterSourceCallback = async () => {
+    controls.afterSourceCallback = undefined;
+    await vault.process(history, (markdown) => `${inserted}${markdown}`);
+  };
+  const first = await props().onMoveToHistory();
+  assert.equal(first.moved, 0);
+  assert.equal(first.failures.length, 1);
+  assert.equal(controls.markdown, before);
+  assert.equal(await vault.read(history), conflicting);
+  const blocked = await props().onMoveToHistory();
+  assert.equal(blocked.moved, 0);
+  assert.equal(blocked.failures.length, 1);
+  assert.equal(controls.markdown, before);
+  assert.equal(await vault.read(history), conflicting);
+  await vault.process(history, () => original);
+  assert.equal((await props().onMoveToHistory()).moved, 1);
+  assert.equal(controls.markdown, after);
+  assert.equal(await vault.read(history), original);
+  const rows = props().state.document.historyGroups.flatMap(({tasks}) => tasks);
+  const [linked, duplicate] = rows.filter(({ notePath }) => notePath === archiveTaskCase.taskPath);
+  assert.equal(linked?.completedAt, day);
+  assert.equal(duplicate, undefined);
+});
+
 test("перенос в историю сначала проверяет историю, а повтор удаляет строку без дубля", async (t) => {
   const { props, controls, vault, history, mounts, renames, writes } = await openHistoryFixture(t);
   assert.equal(typeof props().onMoveToHistory, "function");
@@ -700,7 +804,7 @@ test("история читает старый Markdown и текстовую з
   const result = await props().onMoveToHistory(selection);
   assert.equal(result.moved, 1);
   assert.equal(controls.markdown, `${historyTransferCase.after}${historyTransferCase.secondRow}`);
-  assert.equal(await vault.read(history), historyWithMarkdown);
+  assert.equal(await vault.read(history), historyTransferCase.historyWithRecordedMarkdown);
 });
 
 test("архивация чинит уже записанную ссылку истории при отключённом автообновлении", async (t) => {
@@ -709,7 +813,7 @@ test("архивация чинит уже записанную ссылку и�
   });
   controls.updateLinksAfterRename = false;
   assert.equal((await props().onMoveToHistory()).moved, 1);
-  assert.equal(await vault.read(history), historyTransferCase.historyWithMarkdown);
+  assert.equal(await vault.read(history), historyTransferCase.historyWithRecordedMarkdown);
 });
 
 test("экран истории открывается из панели и стрелка возвращает к списку одним шагом", async (t) => {
@@ -726,8 +830,8 @@ test("экран истории открывается из панели и ст
   activeLeaf.view.contentEl.scrollTop = 320;
   await props().onOpenHistory();
   assert.match(current(), /Назад к текущим задачам/u);
-  assert.match(current(), /Без даты выполнения/u);
-  assert.match(current(), /Период 12\.10-18\.10\.2026/u);
+  assert.match(current(), /Октябрь 2026/u);
+  assert.doesNotMatch(current(), /Период 12\.10-18\.10\.2026/u);
   assert.match(current(), /Старая текстовая задача/u);
   assert.match(current(), /Ноябрь 2026/u);
   activeLeaf.pinned = true;
@@ -889,8 +993,8 @@ test("фильтр истории независим, включает гран�
   controls.taskMarkdown = controls.taskMarkdown.replace("2026-11-29", "2026-11-28");
   note.stat.mtime++;
   await emitModify(note);
-  assert.match(current(), /datetime="2026-11-28"/iu);
-  assert.doesNotMatch(current(), /datetime="2026-11-29"/iu);
+  assert.match(current(), /datetime="2026-11-29"/iu);
+  assert.doesNotMatch(current(), /datetime="2026-11-28"/iu);
   await props().onChangeHistoryPeriod(undefined);
   assert.match(current(), /Старая текстовая задача/u);
   assert.match(current(), /<details[^>]+open=""/u);
@@ -903,22 +1007,94 @@ test("фильтр истории независим, включает гран�
   assert.match(current(), /class="pfa-stats-period">1–3 декабря/u);
 });
 
-test("история сохраняет старую неделю, вложенную дату и проект без подстановки completed_at", async (t) => {
+test("история читает старый день и проект без заголовков недель и подстановки completed_at", async (t) => {
   const { taskPath } = archiveTaskCase;
   const legacyWeek = "Неделя 31.08–06.09";
   const legacyDate = "2026-09-06";
   const legacyProject = "Сделаны задачи по контенту";
-  const historyMarkdown = `## ${legacyWeek}\n\n### ${legacyDate}\n\n#### ${legacyProject}\n- [x] [[${taskPath}]]\n`;
+  const historyMarkdown = `## ${legacyWeek}\n\n### ${legacyDate}\n\n#### ${legacyProject}\n- [x] [[${taskPath}]]\n\n` +
+    "## Период 12.10-18.10.2026\n### Проект\n- [x] Из октябрьского периода\n\n" +
+    "## Период 26.10-01.11.2026\n### Проект\n- [x] Период на границе месяцев\n";
   const { props, mounts } = await openHistoryFixture(t, { historyMarkdown, taskMarkdown: "Заметка без даты выполнения" });
   const [group] = props().state.document.historyGroups;
-  assert.equal(group.legacyPeriod?.label, legacyWeek);
-  assert.equal(group.legacyDate, legacyDate);
   assert.equal(group.tasks[0].completedAt, undefined);
   await props().onOpenHistory();
   const markup = mounts.at(-1).markup;
-  for (const context of [legacyWeek, legacyDate, legacyProject, "Без даты выполнения"]) assert.ok(markup.includes(context), context);
+  for (const context of [legacyDate, legacyProject, "Сентябрь 2026", "Октябрь 2026", "Без даты выполнения"]) assert.ok(markup.includes(context), context);
+  assert.doesNotMatch(markup, /Неделя 31\.08|Период 12\.10|Период 26\.10/u);
+  assert.match(markup, /data-history-month="2026-10"[^>]*>[\s\S]*?Из октябрьского периода[\s\S]*?<\/details>/u);
+  assert.match(markup, /Без даты выполнения[\s\S]*?Период на границе месяцев/u);
   await props().onChangeHistoryPeriod({ start: legacyDate, end: legacyDate });
   assert.match(mounts.at(-1).markup, /За этот период выполненных задач в истории нет/u);
+});
+
+test("история группирует нормализованный Markdown и показывает одинаковую дату в обоих режимах", async (t) => {
+  const { taskPath } = archiveTaskCase;
+  const historyMarkdown = `## 2026-09\n\n### 2026-09-06\n\n#### Исходный проект\n` +
+    `- [x] Задача в исходном дне\n- [x] [[${taskPath}|Со свойством]]\n\n` +
+    "### Проект без дня\n- [x] Задача только с месяцем\n\n" +
+    "### 2026-10-06\n#### Проект с несовпадающей датой\n- [x] Задача с неверным днём\n\n" +
+    "## Без даты выполнения\n### Другой проект\n- [x] Задача без месяца\n";
+  const { activeLeaf, props, mounts } = await openHistoryFixture(t, { historyMarkdown });
+  const monthBlock = (markup, month) => markup.split(`data-history-month="${month}"`)[1]?.split("</details>")[0] ?? "";
+  await props().onOpenHistory();
+  const full = mounts.at(-1).markup;
+  const september = monthBlock(full, "2026-09");
+  assert.match(september, /dateTime="2026-09-06">6 сентября 2026/u);
+  assert.match(september, /Исходный проект: <\/span>Задача в исходном дне/u);
+  assert.match(september, /Проект без дня: <\/span>Задача только с месяцем/u);
+  assert.match(september, /Задача с неверным днём/u);
+  assert.equal([...september.matchAll(/<time\b/gu)].length, 1);
+  assert.doesNotMatch(september, /Задача без месяца/u);
+  assert.match(september, /Со свойством/u);
+  assert.equal(monthBlock(full, "2026-11"), "");
+  assert.equal([...full.matchAll(/Без даты выполнения/gu)].length, 1);
+  assert.match(full, /Без даты выполнения[\s\S]*?Задача без месяца/u);
+  await props().onChangeHistoryPeriod({ start: "2026-09-06", end: "2026-09-06" });
+  const date = /<time dateTime="2026-09-06">([^<]+)<\/time>/u;
+  const filtered = mounts.at(-1).markup.split('class="pfa-task-history"')[1];
+  assert.equal(date.exec(filtered)?.[1], date.exec(september)?.[1]);
+  assert.match(filtered, /6 сентября 2026/u);
+  assert.match(filtered, /Задача в исходном дне[\s\S]*?Со свойством/u);
+  assert.doesNotMatch(filtered, /Задача только с месяцем|Задача с неверным днём/u);
+  await props().onChangeHistoryPeriod({ start: "2026-11-29", end: "2026-11-29" });
+  assert.match(mounts.at(-1).markup, /За этот период выполненных задач в истории нет/u);
+  await activeLeaf.goBack();
+  assert.equal((await props().onChangePeriod({ start: "2026-09-06", end: "2026-09-06" })).ok, true);
+  await props().onOpenStatistics();
+  assert.match(mounts.at(-1).markup, /2 из 2 задач выполнено/u);
+});
+
+test("перенесённая дата сохраняется после правки свойства и удаления заметки", async (t) => {
+  const { after, day, taskBody, month } = historyTransferCase;
+  const { activeLeaf, controls, props, history, mounts, vault, createdNotes, emitModify, emitDelete, emitIndexed } = await openHistoryFixture(t);
+  const title = "Запись с сохранённой датой";
+  const path = `${archiveTaskCase.folder}/${title}.md`;
+  const file = await vault.create(path, taskBody);
+  controls.markdown = `${after}- [x] [[${path}]]\n`;
+  await emitModify();
+  assert.equal((await props().onMoveToHistory()).moved, 1);
+  const saved = await vault.read(history);
+  assert.ok(saved.includes(`${month}\n\n### ${day}\n\n#### [[Мастерская/Мастерская.md]]\n- [x] [[${path}]]`));
+  const period = { start: day, end: day };
+  await props().onOpenHistory();
+  await props().onChangeHistoryPeriod(period);
+  const current = () => mounts.at(-1).markup.split('class="pfa-task-history"')[1];
+  assert.match(current(), /<a href="[^"]+">Запись с сохранённой датой<\/a>/u);
+  await vault.process(file, (markdown) => markdown.replace(day, "2026-11-28"));
+  await emitModify(file);
+  assert.match(current(), /dateTime="2026-11-29"/u);
+  await emitIndexed(path, file);
+  createdNotes.delete(path);
+  await emitDelete(file);
+  assert.match(current(), /dateTime="2026-11-29"/u);
+  assert.match(current(), /Запись с сохранённой датой/u);
+  assert.doesNotMatch(current(), /<a[^>]*>Запись с сохранённой датой/u);
+  assert.equal(await vault.read(history), saved);
+  await activeLeaf.goBack();
+  assert.equal((await props().onChangePeriod(period)).ok, true);
+  await props().onOpenStatistics();
+  assert.match(mounts.at(-1).markup, /1 из 1 задач выполнено/u);
 });
 
 test("скрытые ссылки в YAML и комментариях не подтверждают запись истории", async (t) => {
@@ -966,7 +1142,9 @@ test("перенос отличает отмеченную строку от к�
 test("перенос использует существующую видимую ссылку после вложений CommonMark", async (t) => {
   for (const { name, markdown } of historyTransferCase.visibleCommonMarkHistories) {
     await t.test(name, async () => {
-      const { props, history, vault } = await openHistoryFixture(t, { historyMarkdown: markdown });
+      const { props, history, vault } = await openHistoryFixture(t, {
+        historyMarkdown: markdown, taskMarkdown: "Заметка без даты выполнения",
+      });
       const rows = () => props().state.document.historyGroups.flatMap(({tasks}) => tasks);
       assert.equal((await props().onMoveToHistory()).moved, 1);
       assert.equal(await vault.read(history), markdown);
@@ -999,7 +1177,7 @@ test("перенос использует прежнюю вики-ссылку �
   const { props, history, vault } = await openHistoryFixture(t, { historyMarkdown: historyWithFormattedAlias });
   const result = await props().onMoveToHistory();
   assert.equal(result.moved, 1, JSON.stringify(result.failures));
-  assert.equal(await vault.read(history), historyWithFormattedAlias);
+  assert.equal(await vault.read(history), historyTransferCase.historyWithRecordedAlias);
   const rows = props().state.document.historyGroups.flatMap(({tasks}) => tasks);
   const [linked, duplicate] = rows.filter(({notePath}) => notePath === archiveTaskCase.taskPath);
   assert.equal(linked?.title, "_Черновик_");
@@ -1026,6 +1204,20 @@ test("потеря подтверждённой ссылки после callback
   assert.equal(controls.markdown, `${historyTransferCase.before}${historyTransferCase.concurrentEdit}`);
   assert.equal((await props().onMoveToHistory()).moved, 1);
   assert.equal(controls.markdown, `${historyTransferCase.after}${historyTransferCase.concurrentEdit}`);
+});
+
+test("потеря сохранённой даты при сохранённой ссылке возвращает строку в текущие задачи", async (t) => {
+  const { props, controls, vault, history, note } = await openHistoryFixture(t);
+  controls.afterSourceCallback = async () => {
+    controls.afterSourceCallback = undefined;
+    await vault.process(history, (markdown) => markdown.replace(`### ${historyTransferCase.day}\n\n`, ""));
+  };
+  const result = await props().onMoveToHistory();
+  assert.equal(result.moved, 0);
+  assert.equal(result.failures.length, 1);
+  assert.equal(controls.markdown, historyTransferCase.before);
+  assert.ok((await vault.read(history)).includes(`[[${archiveTaskCase.taskPath}]]`));
+  assert.equal(await vault.read(note), historyTransferCase.taskBody);
 });
 
 test("неустранимый отказ восстановления сообщает архивный путь и сохраняет файл", async (t) => {
@@ -1085,7 +1277,7 @@ test("повтор заменяет устаревший журнал задач
   await activeLeaf.goBack();
   const repeated = await props().onMoveToHistory();
   assert.equal(repeated.moved, 1, JSON.stringify(repeated.failures));
-  assert.equal(await vault.read(history), historyTransferCase.historyWithMarkdown);
+  assert.equal(await vault.read(history), historyTransferCase.historyWithRecordedMarkdown);
   assert.equal(await vault.read(note), `${historyTransferCase.noIdBody}${historyTransferCase.concurrentTaskBody}`);
   await props().onOpenStatistics();
   assert.match(mounts.at(-1).markup, statistics.all);
@@ -1112,7 +1304,7 @@ test("повтор после архивирования и перезапуск
   assert.match(restarted.mounts.at(-1).markup, statistics.all);
   await restarted.activeLeaf.goBack();
   assert.equal((await restarted.props().onMoveToHistory(selection)).moved, 1);
-  assert.equal(await restarted.vault.read(restarted.history), `${historyTransferCase.concurrentEdit}${historyTransferCase.historyWithMarkdown}`);
+  assert.equal(await restarted.vault.read(restarted.history), `${historyTransferCase.concurrentEdit}${historyTransferCase.historyWithRecordedMarkdown}`);
   await restarted.props().onOpenStatistics();
   assert.match(restarted.mounts.at(-1).markup, statistics.all);
 });
@@ -1150,7 +1342,7 @@ test("изменённый архивный файл без ID после пер
   await restarted.vault.process(restarted.history, (markdown) => markdown.replace(renameTaskCase.oldPath, archiveTaskCase.taskPath));
   const restored = await restarted.props().onMoveToHistory(selection);
   assert.equal(restored.moved, 1, JSON.stringify(restored.failures));
-  assert.equal(await restarted.vault.read(restarted.history), `${concurrentEdit}${historyTransferCase.historyWithMarkdown}`);
+  assert.equal(await restarted.vault.read(restarted.history), `${concurrentEdit}${historyTransferCase.historyWithRecordedMarkdown}`);
   assert.equal(await restarted.vault.read(restarted.note), editedBody);
   await restarted.props().onOpenStatistics();
   assert.match(restarted.mounts.at(-1).markup, statistics.all);
@@ -1233,23 +1425,32 @@ test("пакет из входящих ограничивает разрешен
   }
 });
 
-test("пакет с разными месяцами дописывает задачи в исходные разделы", async (t) => {
+test("пакет с разными месяцами и днями дописывает задачи в исходные разделы, повтор обходится без дубля", async (t) => {
   const { controls, props, vault, history, emitModify } = await openHistoryFixture(t);
-  const months = ["2026-11", "2026-12", "2026-11", "2026-12"];
-  const entries = months.map((month, index) => ({
-    month, path: `${archiveTaskCase.folder}/Раздел ${index}.md`,
-    body: historyTransferCase.taskBody.replace("tsk_example", `tsk_sections_${index}`).replace(historyTransferCase.day, `${month}-01`),
+  const dates = ["2026-11-01", "2026-12-01", "2026-11-02", "2026-11-01", "2026-12-01"];
+  const entries = dates.map((date, index) => ({
+    date, path: `${archiveTaskCase.folder}/Раздел ${index}.md`,
+    body: historyTransferCase.taskBody.replace("tsk_example", `tsk_sections_${index}`).replace(historyTransferCase.day, date),
   }));
   for (const { path, body } of entries) await vault.create(path, body);
   controls.markdown = `${historyTransferCase.after}${entries.map(({path}) => `- [x] [[${path}]]\n`).join("")}`;
   await emitModify();
+  let attempts = 0;
+  controls.beforeProcess = () => {
+    if (++attempts === entries.length) throw new Error(historyTransferCase.beforeFailure);
+  };
   const result = await props().onMoveToHistory();
-  assert.equal(result.moved, entries.length, JSON.stringify(result.failures));
+  assert.equal(result.moved, entries.length - 1, JSON.stringify(result.failures));
   const saved = await vault.read(history);
-  const [november, december] = saved.split("## 2026-11")[1].split("## 2026-12");
-  for (const { month, path } of entries) {
-    const [expected, other] = month === "2026-11" ? [november, december] : [december, november];
-    assert.ok(expected.includes(`[[${path}]]`) && !other.includes(`[[${path}]]`), path);
+  controls.beforeProcess = undefined;
+  assert.equal((await props().onMoveToHistory()).moved, 1);
+  assert.equal(await vault.read(history), saved);
+  const rows = props().state.document.historyGroups.flatMap(({tasks}) => tasks);
+  for (const { date, path } of entries) {
+    const [task, duplicate] = rows.filter(({ notePath }) => notePath === path);
+    assert.equal(task?.completedAt, date, path);
+    assert.equal(task.isCompletionRecorded, true, path);
+    assert.equal(duplicate, undefined, path);
   }
 });
 
@@ -1282,7 +1483,7 @@ test("перенос использует имеющийся архивный а
   });
   const result = await props().onMoveToHistory();
   assert.equal(result.moved, 1, JSON.stringify(result.failures));
-  assert.equal(await vault.read(history), historyWithMarkdown);
+  assert.equal(await vault.read(history), historyTransferCase.historyWithRecordedMarkdown);
 });
 
 test("пакет сохраняет строку при смене ID или связанного файла между задачами", async (t) => {

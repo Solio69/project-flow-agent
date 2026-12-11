@@ -1059,11 +1059,17 @@
 #pfa-current-demo .pfa-history-day { display: grid; gap: 6px; min-inline-size: 0; }
 #pfa-current-demo .pfa-history-day + .pfa-history-day { margin-block-start: 12px; }
 
-#pfa-current-demo .pfa-task-history :is(h2, h3) {
+#pfa-current-demo .pfa-task-history .pfa-history-day-heading {
   margin-block: 0 6px;
+  color: var(--pfa-text);
+  font-family: inherit;
   font-size: 14px;
   font-weight: 650;
+  line-height: 1.35;
+  letter-spacing: normal;
 }
+
+#pfa-current-demo .pfa-task-history .pfa-history-day-heading time { color: var(--pfa-text); }
 
 #pfa-current-demo .pfa-history-rows,
 #pfa-current-demo .pfa-history-empty {
@@ -1087,8 +1093,6 @@
 #pfa-current-demo .pfa-history-task + .pfa-history-task { border-block-start: 1px solid var(--pfa-border); }
 #pfa-current-demo .pfa-history-project { color: var(--pfa-muted); font-weight: 600; }
 #pfa-current-demo .pfa-history-empty { padding: 16px 12px; color: var(--pfa-muted); text-align: center; }
-#pfa-current-demo .pfa-history-undated-period + .pfa-history-undated-period { margin-block-start: 12px; }
-#pfa-current-demo .pfa-history-legacy-date { margin: 0; color: var(--pfa-muted); font-size: 13px; font-weight: 500; }
 #pfa-current-demo .pfa-history-header h1 { margin: 0; }
 #pfa-current-demo .pfa-today-count { white-space: nowrap; }
 </style>
@@ -1181,7 +1185,9 @@
     { project: "blog", title: "Подготовить графику", date: "2026-12-10" },
     { project: "act", title: "Проверить выдачу карт", date: "2026-12-07" },
     { project: "agent", title: "Уточнить состав панели", date: "2026-11-29" },
-    { project: "blog", title: "Разобрать идеи", period: "Неделя 31.08–06.09", legacyDate: "2026-09-06" }
+    { project: "blog", title: "Разобрать идеи", date: "2026-09-06" },
+    { project: "blog", title: "Собрать материалы", month: "2026-12" },
+    { project: "blog", title: "Записать идеи" }
   ];
   let historyPeriod = { start: "2026-12-07", end: "2026-12-13" };
   const initial = {
@@ -1237,6 +1243,7 @@
   const shortDate = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long", timeZone: "UTC" });
   const shortMonthDate = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "short", timeZone: "UTC" });
   const numericDate = new Intl.DateTimeFormat("ru-RU", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" });
+  const historyDate = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
   const longDate = new Intl.DateTimeFormat("ru-RU", { dateStyle: "full", timeZone: "UTC" });
   const monthName = new Intl.DateTimeFormat("ru-RU", { month: "long", timeZone: "UTC" });
   const dayOffsets = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
@@ -1475,41 +1482,36 @@
     }).join("")}</ul>`;
   }
 
-  function historyDays(records, tag, showYear = false) {
-    return groupHistory(records, ({ date }) => date).map(([date, days]) =>
-      `<section class="pfa-history-day"><${tag}><time datetime="${date}">${(showYear ? longDate : shortDate).format(calendarDate(date))}</time></${tag}>${historyRows(days)}</section>`).join("");
-  }
-
-  function historyLegacyPeriods(groups) {
-    return groups.map(([period, items]) => {
-      const days = groupHistory(items, ({ legacyDate }) => legacyDate);
-      return `<div class="pfa-history-undated-period">${period ? `<h3>${html(period)}</h3>` : ""}
-        ${days.map(([day, tasks]) => `<div class="pfa-history-day">${day ? `<h4 class="pfa-history-legacy-date">${html(day)}</h4>` : ""}
-          ${historyRows(tasks)}</div>`).join("")}</div>`;
-    }).join("");
+  function historyDays(records, tag) {
+    const dated = records.filter(({ date }) => date).sort((first, second) => second.date.localeCompare(first.date));
+    return groupHistory(dated, ({ date }) => date).map(([date, days]) =>
+      `<section class="pfa-history-day"><${tag} class="pfa-history-day-heading"><time datetime="${date}">${historyDate.format(calendarDate(date))}</time></${tag}>${historyRows(days)}</section>`).join("");
   }
 
   function renderHistory() {
     const saved = state.history.map(id => state.tasks[id]).filter(Boolean).map(task => ({ ...task, date: task.completedAt }));
     const records = [...sampleHistory, ...saved];
-    const dated = records.filter(({ date }) => date).sort((first, second) => second.date.localeCompare(first.date));
     const { start, end } = historyPeriod;
     if (start && end) {
-      const matches = dated.filter(({ date }) => start <= date && date <= end);
-      historyRecords.innerHTML = matches.length ? historyDays(matches, "h2", start.slice(0, 4) !== end.slice(0, 4))
+      const matches = records.filter(({ date }) => date && start <= date && date <= end);
+      historyRecords.innerHTML = matches.length ? historyDays(matches, "h3")
         : '<p class="pfa-history-empty">За этот период выполненных задач в истории нет</p>';
       return;
     }
-    const months = groupHistory(dated, ({ date }) => date.slice(0, 7)).map(([month, items], index) => {
+    const entries = groupHistory(records.filter(({ date, month }) => date || month), ({ date, month }) => date?.slice(0, 7) ?? month);
+    entries.sort(([first], [second]) => second.localeCompare(first));
+    const months = entries.map(([month, items], index) => {
       const label = monthName.format(calendarDate(`${month}-01`));
       const title = `${label.charAt(0).toUpperCase()}${label.slice(1)} ${month.slice(0, 4)}`;
+      const withoutDay = items.filter(({ date }) => !date);
+      const rows = withoutDay.length ? `<div class="pfa-history-day">${historyRows(withoutDay)}</div>` : "";
       return `<details class="pfa-history-month"${index === 0 ? " open" : ""}>
         <summary>${icon("chevron-right")}<span>${title}</span><span class="pfa-history-count">${numberOfTasks(items.length)}</span></summary>
-        <div class="pfa-history-month-days">${historyDays(items, "h3")}</div></details>`;
+        <div class="pfa-history-month-days">${historyDays(items, "h4")}${rows}</div></details>`;
     });
-    const undated = groupHistory(records.filter(({ date }) => !date), ({ period }) => period);
-    historyRecords.innerHTML = months.join("") + (undated.length ? `<section class="pfa-history-undated"><h2>Без даты выполнения</h2>
-      ${historyLegacyPeriods(undated)}</section>` : "");
+    const undated = records.filter(({ date, month }) => !date && !month);
+    historyRecords.innerHTML = months.join("") + (undated.length ? `<section class="pfa-history-undated">
+      <h3 class="pfa-history-day-heading">Без даты выполнения</h3>${historyRows(undated)}</section>` : "");
   }
 
   function showPage(page) {

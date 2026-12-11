@@ -352,6 +352,10 @@ export async function createCurrentTasksFixture({
     emit("create", file);
     return new Promise(setImmediate);
   };
+  const emitDelete = (file) => {
+    emit("delete", file);
+    return new Promise(setImmediate);
+  };
 
   const module = { exports: {} };
   runInNewContext(bundle.text, {
@@ -496,6 +500,7 @@ export async function createCurrentTasksFixture({
     ribbonClick,
     emitModify,
     emitCreate,
+    emitDelete,
     emitIndexed,
     get activeLeaf() {
       return activeLeaf;

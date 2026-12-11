@@ -4,7 +4,6 @@ export const COPY = {
   empty: "В истории пока нет задач",
   emptyPeriod: "За этот период выполненных задач в истории нет",
   unavailable: "Не удалось прочитать историю задач",
-  unknownPeriod: "Без исходного периода",
 } as const;
 export const ICONS = { history: "history", back: "arrow-left", disclosure: "chevron-right" } as const;
 export const FIRST_DAY_OF_MONTH = "01";

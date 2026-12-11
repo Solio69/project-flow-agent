@@ -69,20 +69,17 @@
 
 .pfa-current-tasks .pfa-history-day { display: grid; gap: 6px; min-inline-size: 0; }
 .pfa-current-tasks .pfa-history-day + .pfa-history-day { margin-block-start: 12px; }
-.pfa-current-tasks .pfa-history-undated-period + .pfa-history-undated-period { margin-block-start: 12px; }
-
-.pfa-current-tasks .pfa-history-legacy-date {
-  margin: 0;
-  color: var(--pfa-muted);
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.pfa-current-tasks .pfa-task-history :is(h3, h4) {
+.pfa-current-tasks .pfa-task-history .pfa-history-day-heading {
   margin-block: 0 6px;
+  color: var(--pfa-text);
+  font-family: inherit;
   font-size: 14px;
   font-weight: 650;
+  line-height: 1.35;
+  letter-spacing: normal;
 }
+
+.pfa-current-tasks .pfa-task-history .pfa-history-day-heading time { color: var(--pfa-text); }
 
 .pfa-current-tasks .pfa-history-rows,
 .pfa-current-tasks .pfa-history-empty {

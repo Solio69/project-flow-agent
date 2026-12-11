@@ -22,7 +22,7 @@ export function resolveHistoryFile(app: App, sourcePath: string, link: string | 
   const { path } = parseLinktext(link);
   const exact = MARKDOWN_EXTENSION_PATTERN.test(path) && path.includes(VAULT_PATH_SEPARATOR) && app.vault.getFileByPath(path);
   const note = exact || resolveLink(app, sourcePath, link).file;
-  return note && MARKDOWN_EXTENSION_PATTERN.test(note.path) ? note : undefined;
+  return note && MARKDOWN_EXTENSION_PATTERN.test(note.path) && app.vault.getFileByPath(note.path) === note ? note : undefined;
 }
 
 export async function readHistoryGroups(
@@ -62,7 +62,7 @@ export async function readHistoryGroups(
   }
   const projectGroups = groups.filter((group) => !isTodayGroup(group));
   const rows = await Promise.all(parsed.map(async (row) => {
-    const { reference, project, projectReference, line, title, legacyPeriod, legacyDate } = row;
+    const { reference, project, projectReference, line, title, historyMonth, historyDay, recordedCompletionDate } = row;
     const linked = resolveHistoryFile(app, historyPath, reference?.link) ??
       (reference ? pendingLinks.get(reference.raw) ?? undefined : undefined);
     if (linked) onRelatedPath(linked.path);
@@ -81,21 +81,19 @@ export async function readHistoryGroups(
     const notePath = currentProject?.notePath ?? projectFile?.path;
     const projectTitle = currentProject?.title ?? (projectFile && noteName(projectFile.path)) ?? project ?? folder;
     const { subpath } = reference ? parseLinktext(reference.link) : {};
+    const taskProperties = linked ? await read(linked) : undefined;
     const task: LinkedTask = {
       line, title, completed: true,
       link: linked ? `${linked.path}${subpath ?? EMPTY_STRING}` : reference?.link, notePath: linked?.path, projectPath: notePath,
+      id: taskProperties?.id, completedAt: recordedCompletionDate ?? taskProperties?.completedAt,
+      isCompletionRecorded: recordedCompletionDate !== undefined,
     };
-    if (linked) {
-      const taskProperties = await read(linked);
-      task.id = taskProperties?.id;
-      task.completedAt = taskProperties?.completedAt;
-    }
     const iconPath = notePath ?? folder;
     const projectEmoji = currentProject?.projectEmoji ?? (iconPath ? emojiForProject(projectEmojis, iconPath) : undefined);
     return {
       kind: projectTitle ? TASK_GROUP_KIND.project : TASK_GROUP_KIND.today,
       line, title: projectTitle ?? HISTORY_UNKNOWN_PROJECT, notePath, link: currentProject?.link,
-      projectEmoji, legacyPeriod, legacyDate, legacyProject: legacyPeriod ? project : undefined, tasks: [task],
+      projectEmoji, historyMonth, historyDay, historyProject: project, tasks: [task],
     };
   }));
   return rows;

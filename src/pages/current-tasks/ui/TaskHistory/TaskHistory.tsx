@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef } from "react";
 import { ALERT_ROLE, FOCUS_WITHOUT_SCROLL, OMIT_FROM_TAB_ORDER, STATUS_ROLE } from "../../../../shared/lib/dom";
-import { EMPTY_STRING, LABEL_SEPARATOR } from "../../../../shared/lib";
+import { LABEL_SEPARATOR } from "../../../../shared/lib";
 import { ActionButton, Icon } from "../../../../shared/ui";
 import type { TaskPeriod } from "../../model/types";
 import type { ChangePeriod } from "../../model/task-period";
@@ -8,7 +8,7 @@ import { HISTORY_NO_DATE } from "../../model/task-history/constants";
 import { groupHistoryForView, type HistoryViewTask } from "../../model/task-history/history-view";
 import { isKindReady, taskReadStatus, type CurrentTasksState } from "../../model/view-state";
 import { CURRENT_TASKS_STATE } from "../../model/view-state.constants";
-import { dayMonthText, FULL_DATE, MONTH_NAME } from "../calendar-format";
+import { FULL_DATE, MONTH_NAME } from "../calendar-format";
 import { taskCountText } from "../task-count";
 import { NoteLink } from "../NoteLink";
 import { PeriodControl } from "../PeriodControl";
@@ -41,15 +41,14 @@ function HistoryRows({ entries, onOpenEntry }: { entries: HistoryViewTask[]; onO
   );
 }
 
-function HistoryDays({ days, heading: Heading, showYear: isYearVisible = false, onOpenEntry }: {
+function HistoryDays({ days, heading: Heading, onOpenEntry }: {
   days: ReturnType<typeof groupHistoryForView>["days"];
   heading: "h3" | "h4";
-  showYear?: boolean;
   onOpenEntry: OpenHistoryEntry;
 }) {
   return days.map(({ date, tasks }) => (
     <section key={date} className="pfa-history-day">
-      <Heading><time dateTime={date}>{isYearVisible ? FULL_DATE.format(new Date(date)) : dayMonthText(date)}</time></Heading>
+      <Heading className="pfa-history-day-heading"><time dateTime={date}>{FULL_DATE.format(new Date(date))}</time></Heading>
       <HistoryRows entries={tasks} onOpenEntry={onOpenEntry} />
     </section>
   ));
@@ -90,38 +89,28 @@ export function TaskHistory({ state, period, position, scrollContainer, onChange
     const { document } = state;
     if (document.isHistoryUnavailable) return <p className="pfa-history-empty" role={ALERT_ROLE}>{COPY.unavailable}</p>;
     const { days, months, undated } = groupHistoryForView(document.historyGroups ?? [], period);
-    const isEmpty = !days.length && !undated.length;
+    const isEmpty = !days.length && !months.length && !undated.length;
     if (isEmpty) return <p className="pfa-history-empty" role={STATUS_ROLE}>{period ? COPY.emptyPeriod : COPY.empty}</p>;
-    if (period) {
-      const isYearVisible = period.start.slice(0, YEAR_LENGTH) !== period.end.slice(0, YEAR_LENGTH);
-      return <HistoryDays days={days} heading="h3" showYear={isYearVisible} onOpenEntry={openEntry} />;
-    }
+    if (period) return <HistoryDays days={days} heading="h3" onOpenEntry={openEntry} />;
     return (
       <>
-        {months.map(({ month, days, taskCount }, index) => (
+        {months.map(({ month, days, withoutDay, taskCount }, index) => (
           <details key={month} className="pfa-history-month" data-history-month={month} open={index === 0}>
             <summary>
               <Icon name={ICONS.disclosure} />
               <span>{monthLabel(month)}</span>
               <span className="pfa-history-count">{taskCountText(taskCount)}</span>
             </summary>
-            <div className="pfa-history-month-days"><HistoryDays days={days} heading="h4" onOpenEntry={openEntry} /></div>
+            <div className="pfa-history-month-days">
+              <HistoryDays days={days} heading="h4" onOpenEntry={openEntry} />
+              {withoutDay.length > 0 && <div className="pfa-history-day"><HistoryRows entries={withoutDay} onOpenEntry={openEntry} /></div>}
+            </div>
           </details>
         ))}
         {undated.length > 0 && (
           <section className="pfa-history-undated">
-            <h3>{HISTORY_NO_DATE}</h3>
-            {undated.map(({ line, period, labels }) => (
-              <div key={line} className="pfa-history-undated-period">
-                {(period || undated.length > 1) && <h4>{period ?? COPY.unknownPeriod}</h4>}
-                {labels.map(([label, tasks]) => (
-                  <div key={label ?? EMPTY_STRING} className="pfa-history-day">
-                    {label && <h5 className="pfa-history-legacy-date">{label}</h5>}
-                    <HistoryRows entries={tasks} onOpenEntry={openEntry} />
-                  </div>
-                ))}
-              </div>
-            ))}
+            <h3 className="pfa-history-day-heading">{HISTORY_NO_DATE}</h3>
+            <HistoryRows entries={undated} onOpenEntry={openEntry} />
           </section>
         )}
       </>
