@@ -1,0 +1,22 @@
+.pfa-current-tasks .pfa-create-actions .pfa-history-confirm {
+  --pfa-history-ink: #ebcb8b;
+  border-color: color-mix(in srgb, var(--pfa-history-ink) 35%, transparent);
+  background: color-mix(in srgb, var(--pfa-history-ink) 9%, var(--pfa-task-surface));
+  color: var(--pfa-control-ink);
+  font-weight: 600;
+}
+
+.theme-dark .pfa-current-tasks .pfa-create-actions .pfa-history-confirm {
+  color: var(--pfa-history-ink);
+}
+
+@media (hover: hover) {
+  .pfa-current-tasks .pfa-create-actions .pfa-history-confirm:not(:disabled):hover {
+    border-color: var(--pfa-history-ink);
+    background: color-mix(in srgb, var(--pfa-history-ink) 15%, var(--pfa-task-surface));
+  }
+}
+
+.pfa-current-tasks .pfa-history-failures {
+  color: var(--pfa-name-error);
+}

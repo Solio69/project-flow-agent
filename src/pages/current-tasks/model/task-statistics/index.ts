@@ -20,31 +20,38 @@ function chooseProject(current?: string | null, candidate?: string | null) {
   return current < candidate ? current : candidate;
 }
 
-export function calculateTaskStatistics(groups: LinkedTaskGroup[], period?: TaskPeriod) {
+export function calculateTaskStatistics(groups: LinkedTaskGroup[], period?: TaskPeriod, historical: LinkedTaskGroup[] = []) {
   const projects = new Map<string | null, ProjectCount>();
-  for (const group of groups) {
-    if (isTodayGroup(group)) continue;
-    const { title, link, line, notePath, projectEmoji } = group;
+  const grouped = [...groups, ...historical].map((group, index) => {
+    const { title, link, notePath, projectEmoji } = group;
     const path = notePath ?? link;
-    const key = path ?? String(line);
-    if (!projects.has(key)) projects.set(key, { key, title, path, emoji: projectEmoji, total: 0, completed: 0 });
-  }
+    const key = path ?? (index < groups.length ? String(group.line) : `history:${title}`);
+    const projectKey = isTodayGroup(group) ? null : key;
+    if (projectKey !== null && !projects.has(key))
+      projects.set(key, { key, title, path, emoji: projectEmoji, total: 0, completed: 0 });
+    return { group, projectKey, index };
+  });
   const { key: unknownKey, title: unknownTitle } = UNKNOWN_PROJECT;
   const unknownProject = { key: unknownKey, title: unknownTitle, total: 0, completed: 0 };
   projects.set(unknownKey, unknownProject);
 
-  const entries = new Map<string | number, TaskEntry>();
-  for (const group of groups) {
-    const { tasks, notePath, link, line } = group;
-    const isToday = isTodayGroup(group);
-    const groupKey = notePath ?? link ?? String(line);
+  const idByPath = new Map<string, string | null>();
+  for (const { group: { tasks } } of grouped) {
+    for (const { id, notePath } of tasks) {
+      if (!id || !notePath) continue;
+      const known = idByPath.get(notePath);
+      idByPath.set(notePath, known === undefined || known === id ? id : null);
+    }
+  }
+  const entries = new Map<string, TaskEntry>();
+  for (const { group: { tasks }, projectKey, index } of grouped) {
     for (const task of tasks) {
-      const { completed: isCompleted, notePath: taskPath, projectPath } = task;
-      const key = taskPath ?? task.line;
-      const projectKey = isToday ? unknownKey : groupKey;
+      const { completed: isCompleted, completedAt, id, notePath: taskPath, projectPath } = task;
+      const stableId = id ?? (taskPath ? idByPath.get(taskPath) : undefined);
+      const key = stableId ? `id:${stableId}` : taskPath ? `path:${taskPath}` : `row:${index}:${task.line}`;
       const linkedProject = projectPath && projects.has(projectPath) ? projectPath : undefined;
       const previous = entries.get(key);
-      const isPreferredCompletion = previous && isCompleted && !previous.task.completed;
+      const isPreferredCompletion = previous && isCompleted && (!previous.task.completed || (!previous.task.completedAt && completedAt));
       const selectedTask = isPreferredCompletion ? task : previous?.task ?? task;
       entries.set(key, {
         task: selectedTask,

@@ -1,11 +1,11 @@
 export const STATISTICS_COPY = {
   heading: "Статистика",
-  allTasks: "Все текущие задачи",
+  allTasks: "Все задачи",
   progress: "Прогресс по задачам",
   projects: "Прогресс по проектам",
   taken: "Выполнено из взятых",
   remainder: "Осталось",
-  empty: "В текущем списке нет задач для расчёта.",
+  empty: "Нет задач для расчёта за выбранный период.",
   invalidPeriod: "Проверьте даты периода в «Текущих задачах».",
   unavailable: "Заметка текущих задач недоступна.",
   count: (amount: number, total: number) => `${amount} из ${total}`,

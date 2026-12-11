@@ -1,5 +1,4 @@
 export const COPY = {
-  historyLabel: "Перенести выполненные в историю",
   showCompletedLabel: "Показать выполненные",
   hideCompletedLabel: "Скрыть выполненные",
   toolsLabel: "Действия с экраном",
@@ -9,7 +8,6 @@ export const COPY = {
 };
 
 export const ICONS = {
-  history: "archive",
   showCompleted: "eye",
   hideCompleted: "eye-off",
   collapse: "chevrons-down-up",

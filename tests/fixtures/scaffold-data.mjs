@@ -102,6 +102,7 @@ export const moveFeedback = {
   toToday: /<button(?=[^>]*aria-label="Добавить в «Сегодня»: Вторая задача")(?![^>]*disabled="")[^>]*>/,
   toProject: /<button(?=[^>]*aria-label="Вернуть в список проекта: Вторая задача")(?![^>]*disabled="")[^>]*>/,
   disabledMove: /<button(?=[^>]*aria-label="Добавить в «Сегодня»: Вторая задача")(?=[^>]*disabled="")[^>]*>/,
+  moveButton: /<button[^>]*aria-label="Добавить в «Сегодня»: Вторая задача"/u,
   annotation: /текст.*строк/i,
   todayHeading: /один раздел «Сегодня»/i,
   projectSection: /определить список проекта/i,

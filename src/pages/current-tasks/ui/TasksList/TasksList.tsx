@@ -9,6 +9,7 @@ import { TaskPanel } from "../TaskPanel";
 import { TasksToolbar } from "../TasksToolbar";
 import { LIST_KEY_SEPARATOR } from "../../model/current-tasks.constants";
 import type { TasksSnapshot } from "../../model/linked-tasks";
+import type { RequestTaskHistory } from "../../model/task-history";
 import type { SetCompleted } from "../../model/task-completion";
 import {
   canRestoreTaskFocus,
@@ -90,6 +91,7 @@ export function TasksList({
   onRequestRenameTask,
   onRequestTransferTask,
   onRequestArchiveTask,
+  onRequestHistory,
   onRequestDuplicateTask,
   onCopyTaskPath,
   onRequestDisbandToday,
@@ -113,6 +115,7 @@ export function TasksList({
   onRequestRenameTask?: RequestRenameTask;
   onRequestTransferTask?: RequestTransferTask;
   onRequestArchiveTask?: RequestArchiveTask;
+  onRequestHistory?: RequestTaskHistory;
   onRequestDuplicateTask?: RequestDuplicateTask;
   onCopyTaskPath?: CopyTaskPath;
   onRequestDisbandToday?: (control: HTMLButtonElement) => void;
@@ -122,6 +125,7 @@ export function TasksList({
   statisticsButton: RefObject<HTMLButtonElement | null>;
 }) {
   const { period, isPeriodEditable, groups, diagnostics } = document;
+  const hasCompletedTasks = groups.some(({ tasks }) => tasks.some(({ completed }) => completed));
   const completedToggleRef = useRef<HTMLButtonElement>(null);
   const moveFocus = useRef<MoveFocus | null>(null);
   const revealedTransfer = useRef<TransferReceipt | undefined>(undefined);
@@ -201,6 +205,7 @@ export function TasksList({
           onRequestRenameTask={onRequestRenameTask}
           onRequestTransferTask={onRequestTransferTask}
           onRequestArchiveTask={onRequestArchiveTask}
+          onRequestHistory={onRequestHistory}
           onRequestDuplicateTask={onRequestDuplicateTask}
           onCopyTaskPath={onCopyTaskPath}
           onRequestDisbandToday={onRequestDisbandToday}
@@ -216,6 +221,7 @@ export function TasksList({
         period={period}
         isPeriodEditable={isPeriodEditable}
         onChangePeriod={onChangePeriod}
+        onRequestHistory={hasCompletedTasks ? onRequestHistory : undefined}
         periodSource={document}
         showCompleted={isCompletedVisible}
         onShowCompletedChange={onShowCompletedChange}

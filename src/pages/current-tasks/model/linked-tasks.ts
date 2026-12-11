@@ -17,4 +17,6 @@ export interface LinkedTaskGroup extends CurrentTaskGroup<LinkedTask> {
 export interface TasksSnapshot extends CurrentTasksDocument<LinkedTaskGroup> {
   sourcePath: string;
   sourceMarkdown: string;
+  historyGroups?: LinkedTaskGroup[];
+  isHistoryUnavailable?: boolean;
 }

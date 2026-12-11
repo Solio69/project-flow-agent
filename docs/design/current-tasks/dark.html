@@ -122,7 +122,7 @@
             </footer>
           </section>
         </div>
-        <button type="button" class="pfa-button pfa-history cursor-interaction" data-action="history">
+        <button type="button" class="pfa-button pfa-history cursor-interaction" data-action="history" aria-haspopup="dialog">
           <span class="pfa-icon" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#pfa-icon-archive"/></svg></span>
           Перенести выполненные в историю
         </button>
@@ -452,6 +452,11 @@
   #pfa-current-demo .pfa-danger {
     --pfa-confirm-tint: var(--pfa-error);
     background: color-mix(in srgb, var(--pfa-confirm-tint) 9%, var(--pfa-task-surface));
+  }
+  #pfa-current-demo .pfa-history-confirm {
+    --pfa-confirm-tint: #ebcb8b;
+    background: color-mix(in srgb, var(--pfa-confirm-tint) 9%, var(--pfa-task-surface));
+    color: var(--pfa-control-ink);
   }
   #pfa-current-demo .pfa-circle {
     display: inline-grid;
@@ -913,9 +918,6 @@
   @media (pointer: coarse) {
     #pfa-current-demo .pfa-destinations label { min-height: 44px; }
   }
-  #pfa-current-demo .pfa-task-summary { list-style: none; margin: 0; padding: 0; }
-  #pfa-current-demo .pfa-task-summary li { display: flex; align-items: flex-start; gap: 8px; padding: 7px 2px; }
-  #pfa-current-demo .pfa-task-summary li + li { border-top: 1px solid var(--pfa-border); }
   #pfa-current-demo .pfa-error { margin-top: 7px; color: var(--pfa-error); }
   @media (hover: hover) {
     #pfa-current-demo .pfa-button:hover, #pfa-current-demo .pfa-menu button:not(:disabled):hover { background: var(--pfa-control-hover); }
@@ -1038,6 +1040,7 @@
   const confirmButton = dialog.querySelector("[data-confirm]");
   const cancelButton = dialog.querySelector("[data-cancel]");
   const closeButton = dialog.querySelector(".pfa-close");
+  const historyButton = buttonForAction("history");
   const projects = [
     { id: "blog", name: "Блог", emoji: "📝" },
     { id: "agent", name: "Project Flow Agent", emoji: "🧭" },
@@ -1169,10 +1172,10 @@
         ${dateCaption ? `<time class="pfa-done-date" datetime="${html(completedAt)}">${dateCaption}</time>` : ""}
       </div>
       <div class="pfa-row-actions">
-        <button type="button" class="pfa-button pfa-circle cursor-interaction"
+        ${task.done ? "" : `<button type="button" class="pfa-button pfa-circle cursor-interaction"
           data-action="move" data-group="${group}" data-id="${id}" aria-label="${moveLabel}" data-tooltip="${moveLabel}">
           ${today ? icon("arrow-down") : icon("arrow-up")}
-        </button>
+        </button>`}
         <span class="pfa-menu-anchor"><button type="button" class="pfa-button pfa-circle pfa-ellipsis cursor-interaction"
           data-action="menu" data-group="${group}" data-id="${id}" aria-expanded="false" aria-label="Действия: ${title}">
           ${icon("ellipsis")}
@@ -1278,7 +1281,7 @@
     const { start, end } = state;
     const isPeriodSelected = Boolean(start && end);
     const hasDemoData = !isPeriodSelected || (start === initial.start && end === initial.end);
-    const period = isPeriodSelected ? periodText(start, end, true) : "Все текущие задачи";
+    const period = isPeriodSelected ? periodText(start, end, true) : "Все задачи";
     statisticsView.querySelector("[data-statistics-period]").textContent = period;
     statisticsView.querySelector("[data-statistics-charts]").hidden = !hasDemoData;
     const empty = statisticsView.querySelector("[data-statistics-empty]");
@@ -1346,6 +1349,7 @@
     toolbarIcon(completedToggle, isCompletedVisible ? shown : hidden);
     toolbarIcon(foldProjects, isAnyProjectExpanded() ? expanded : collapsed);
     foldProjects.disabled = !state.projectOrder.length;
+    historyButton.disabled = !completedTaskIds().length;
   }
 
   function syncBackToTop() {
@@ -1397,6 +1401,7 @@
       const canTransfer = state.projectOrder.some(project => project !== state.tasks[id].project);
       popup.innerHTML = `<button class="cursor-interaction" type="button" data-action="rename">${icon("pencil")}Переименовать</button>
         <button class="cursor-interaction" type="button" data-action="duplicate" aria-haspopup="dialog">${icon("copy-plus")}Дублировать задачу</button>
+        ${state.tasks[id].done ? `<button class="cursor-interaction" type="button" data-action="history-task" aria-haspopup="dialog">${icon("archive")}Перенести в историю</button>` : ""}
         <button class="cursor-interaction" type="button" data-action="move-project" aria-haspopup="dialog" ${canTransfer ? "" : "disabled"}>${icon("folder-input")}Перенести в другой проект</button>
         <button class="cursor-interaction" type="button" data-action="queue">${icon("inbox")}<span>Убрать из текущих задач<small>Задача вернётся в очередь проекта</small></span></button>
         <button class="cursor-interaction" type="button" data-action="archive">${icon("trash-2")}<span>Удалить задачу<small>Файл переместится в архив</small></span></button>`;
@@ -1411,7 +1416,7 @@
     popup.querySelector("button:not(:disabled)")?.focus();
   }
 
-  function openDialog({ title, symbol, content, label, danger = false, dismissOnBackdrop = false, onSubmit, source }) {
+  function openDialog({ title, symbol, content, label, danger = false, isHistory = false, dismissOnBackdrop = false, onSubmit, source }) {
     modal = { onSubmit, source, dismissOnBackdrop, pressedBackdrop: false };
     dialog.querySelector("h2").textContent = title;
     dialogSymbol.innerHTML = symbol;
@@ -1422,7 +1427,8 @@
     confirmButton.disabled = Boolean(fields.querySelector("[name=destination]"));
     confirmButton.textContent = label || "Сохранить";
     confirmButton.classList.toggle("pfa-danger", danger);
-    cancelButton.hidden = dismissOnBackdrop;
+    confirmButton.classList.toggle("pfa-history-confirm", isHistory);
+    cancelButton.hidden = dismissOnBackdrop || isHistory;
     cancelButton.textContent = onSubmit ? "Отмена" : "Закрыть";
     dialog.showModal();
     const input = fields.querySelector("input");
@@ -1582,29 +1588,31 @@
     periodTrigger.focus(FOCUS_WITHOUT_SCROLL);
   }
 
-  function taskNames(ids) {
-    return `<ul class="pfa-task-summary">${ids.map(id => {
-      const task = state.tasks[id];
-      const project = projectFor(task.project);
-      return `<li>${projectEmoji(project)}<span><strong class="pfa-project-name">${html(project.name)}:</strong> ${html(task.title)}</span></li>`;
-    }).join("")}</ul>`;
+  function completedTaskIds() {
+    return [...new Set(Object.values(state.lists).flat())].filter(id => state.tasks[id].done);
   }
 
-  function sendToHistory(source) {
-    const done = Object.values(state.lists).flat().filter(id => state.tasks[id].done);
+  function sendToHistory(source, id) {
+    const done = completedTaskIds().filter(taskId => id === undefined || taskId === id);
+    if (!done.length) return;
+    const task = state.tasks[id];
     openDialog({
-      title: "Перенести выполненные в историю",
+      title: task ? "Перенести задачу в историю?" : "Перенести выполненные в историю?",
       symbol: icon("archive"),
-      content: done.length ? taskNames(done) : "<p>Ни одна задача пока не отмечена выполненной</p>",
+      content: task
+        ? `<p>«${html(task.title)}» будет перенесена в историю.</p>`
+        : "<p>Выполненные задачи из обоих списков будут перенесены в историю.</p>",
       label: "Перенести",
+      isHistory: true,
+      dismissOnBackdrop: true,
       source,
-      onSubmit: done.length ? () => {
+      onSubmit: () => {
         for (const group of Object.keys(state.lists)) {
           state.lists[group] = state.lists[group].filter(id => !done.includes(id));
         }
         state.history.unshift(...done);
         update(`В истории: ${numberOfTasks(done.length)}`);
-      } : undefined
+      }
     });
   }
 
@@ -1852,6 +1860,7 @@
       case "copy-project-path": void copyProjectPath(id, control); break;
       case "disband-today": disbandToday(control); break;
       case "move-project": transferTask(currentMenu.group, selectedId, currentMenu.trigger); break;
+      case "history-task": sendToHistory(currentMenu.trigger, selectedId); break;
       case "queue":
         removeFrom(currentMenu.group, selectedId);
         state.queues[state.tasks[selectedId].project].unshift(selectedId);

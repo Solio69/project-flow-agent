@@ -1,15 +1,16 @@
 import type { IconName } from "obsidian";
-import type { Ref } from "react";
-import { BUTTON_TYPE, GROUP_ROLE } from "../../../../shared/lib/dom";
+import type { MouseEvent, Ref } from "react";
+import { BUTTON_TYPE, DIALOG_POPUP, GROUP_ROLE } from "../../../../shared/lib/dom";
 import { ActionButton, Icon } from "../../../../shared/ui";
 import type { ChangePeriod, PeriodSource } from "../../model/task-period";
 import type { TaskPeriod } from "../../model/types";
 import type { SetCompletedVisible } from "../../model/view-preferences";
+import { HISTORY_COPY, HISTORY_ICON, type RequestTaskHistory } from "../../model/task-history";
 import { PeriodControl } from "../PeriodControl";
 import { COPY, ICONS } from "./constants";
 
-const { historyLabel, showCompletedLabel, hideCompletedLabel, toolsLabel, collapseProjects, expandProjects, statistics } = COPY;
-const { history, showCompleted, hideCompleted, collapse, expand, statistics: statisticsIcon } = ICONS;
+const { showCompletedLabel, hideCompletedLabel, toolsLabel, collapseProjects, expandProjects, statistics } = COPY;
+const { showCompleted, hideCompleted, collapse, expand, statistics: statisticsIcon } = ICONS;
 
 type ToolbarTool = {
   label: string;
@@ -47,6 +48,7 @@ export function TasksToolbar({
   isAnyProjectExpanded,
   onToggleProjects,
   onOpenStatistics,
+  onRequestHistory,
   statisticsId,
   statisticsButton,
 }: {
@@ -60,6 +62,7 @@ export function TasksToolbar({
   isAnyProjectExpanded: boolean;
   onToggleProjects?: () => void;
   onOpenStatistics: () => void;
+  onRequestHistory?: RequestTaskHistory;
   statisticsId: string;
   statisticsButton: Ref<HTMLButtonElement>;
 }) {
@@ -69,11 +72,12 @@ export function TasksToolbar({
   const projectsIcon = isAnyProjectExpanded ? collapse : expand;
   const isProjectToggleDisabled = !onToggleProjects;
   const toggleCompleted = () => void onShowCompletedChange(!isCompletedVisible);
+  const requestHistory = onRequestHistory ? ({ currentTarget }: MouseEvent<HTMLButtonElement>) => onRequestHistory(currentTarget) : undefined;
 
   return (
     <div className="pfa-tasks-toolbar">
       <PeriodControl period={period} isPeriodEditable={isPeriodEditable} onChangePeriod={onChangePeriod} periodSource={periodSource} />
-      <ActionButton label={historyLabel} icon={history} showLabel />
+      <ActionButton label={HISTORY_COPY.bulkAction} icon={HISTORY_ICON} showLabel aria-haspopup={DIALOG_POPUP} onClick={requestHistory} />
       <div className="pfa-toolbar-tools" role={GROUP_ROLE} aria-label={toolsLabel}>
         {renderTool({
           label: completedLabel,

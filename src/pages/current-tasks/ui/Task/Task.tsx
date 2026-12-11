@@ -8,6 +8,7 @@ import { dayMonthText } from "../calendar-format";
 import { ProjectIcon } from "../ProjectIcon";
 import { TaskActionsMenu } from "../TaskActionsMenu";
 import type { LinkedTask } from "../../model/linked-tasks";
+import type { RequestTaskHistory } from "../../model/task-history";
 import type { SetCompleted } from "../../model/task-completion";
 import { isEditableTask, type EditableTask } from "../../model/task-edit";
 import { RETURN_TO_PROJECT_ICON } from "../../model/task-move";
@@ -22,7 +23,7 @@ export type TaskFromButton = (task: EditableTask, control: HTMLButtonElement) =>
 
 export function Task({
   task, today: isToday, showGrip: isGripVisible, onOpenNote, onSetCompleted, onMoveTask, onRenameTask, onTransferTask, onArchiveTask,
-  onReorderByKey, onTaskMarked, onDuplicateTask, onCopyTaskPath,
+  onReorderByKey, onTaskMarked, onDuplicateTask, onCopyTaskPath, onRequestHistory,
 }: {
   task: LinkedTask;
   today: boolean;
@@ -35,6 +36,7 @@ export function Task({
   onCopyTaskPath?: CopyTaskPath;
   onTransferTask?: TaskFromButton;
   onArchiveTask?: TaskFromButton;
+  onRequestHistory?: RequestTaskHistory;
   onReorderByKey?: KeyboardEventHandler<HTMLButtonElement>;
   onTaskMarked: (control: HTMLInputElement) => void;
 }) {
@@ -58,6 +60,9 @@ export function Task({
   const duplicate = bindAction(onDuplicateTask);
   const transfer = bindAction(onTransferTask);
   const archive = bindAction(onArchiveTask);
+  const moveToHistory = isCompleted && onRequestHistory
+    ? (control: HTMLButtonElement) => onRequestHistory(control, task)
+    : undefined;
   const copyLabel = `${action}${LABEL_SEPARATOR}${title}`;
   const completionDate = isCompleted && completedAt ? dayMonthText(completedAt) : undefined;
 
@@ -127,8 +132,11 @@ export function Task({
         )}
       </span>
       <div className="pfa-task-actions">
-        <ActionButton label={moveLabel} icon={moveIcon} data-task-path={notePath} onClick={move} />
-        <TaskActionsMenu label={actionsLabel} onRename={rename} onDuplicate={duplicate} onTransfer={transfer} onArchive={archive} />
+        {!isCompleted && <ActionButton label={moveLabel} icon={moveIcon} data-task-path={notePath} onClick={move} />}
+        <TaskActionsMenu
+          label={actionsLabel} onRename={rename} onDuplicate={duplicate} onTransfer={transfer} onArchive={archive}
+          showHistory={isCompleted} onHistory={moveToHistory}
+        />
       </div>
     </li>
   );

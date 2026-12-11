@@ -23,6 +23,7 @@ import type { RequestTransferTask } from "../dialogs/TaskTransferDialog";
 import { Task, type TaskFromButton } from "../Task";
 import { LIST_KEY_SEPARATOR } from "../../model/current-tasks.constants";
 import type { LinkedTask, LinkedTaskGroup } from "../../model/linked-tasks";
+import type { RequestTaskHistory } from "../../model/task-history";
 import { projectAppearance } from "../project-appearance";
 import {
   partitionTasksByCompletion,
@@ -84,6 +85,7 @@ export function TaskPanel({
   onRequestRenameTask,
   onRequestTransferTask,
   onRequestArchiveTask,
+  onRequestHistory,
   onRequestDuplicateTask,
   onCopyTaskPath,
   onRequestDisbandToday,
@@ -103,6 +105,7 @@ export function TaskPanel({
   onRequestRenameTask?: RequestRenameTask;
   onRequestTransferTask?: RequestTransferTask;
   onRequestArchiveTask?: RequestArchiveTask;
+  onRequestHistory?: RequestTaskHistory;
   onRequestDuplicateTask?: RequestDuplicateTask;
   onCopyTaskPath?: CopyTaskPath;
   onRequestDisbandToday?: (control: HTMLButtonElement) => void;
@@ -234,6 +237,7 @@ export function TaskPanel({
         onRenameTask={renameFromButton}
         onTransferTask={transferFromButton}
         onArchiveTask={archiveFromButton}
+        onRequestHistory={onRequestHistory}
         onDuplicateTask={duplicateFromButton}
         onCopyTaskPath={onCopyTaskPath}
         onReorderByKey={reorderByKey}

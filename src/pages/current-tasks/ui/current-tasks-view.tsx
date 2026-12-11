@@ -1,6 +1,7 @@
 import { ItemView, Notice, type ViewStateResult, type WorkspaceLeaf } from "obsidian";
 import { createRoot, type Root } from "react-dom/client";
 import { isFiniteNumber, isRecord } from "../../../shared/lib";
+import { noteName } from "../../../shared/lib/note-path";
 import { CurrentTasks } from "./CurrentTasks";
 import { collectTaskPanels, type ViewPreferences } from "../model/view-preferences";
 import { ERROR_COPY, RESTORING_STATISTICS_SCREEN, STATISTICS_SCREEN } from "./current-tasks-view.constants";
@@ -20,6 +21,7 @@ import {
   reorderCurrentTask,
   setTaskCompletion,
   transferCurrentTask,
+  transferCompletedToHistory,
   watchCurrentTasks,
 } from "../api";
 import { PartialTaskArchive, TASK_ARCHIVE_COPY, type ArchiveTask, type ArchiveTaskResult } from "../model/task-archive";
@@ -27,6 +29,7 @@ import type { SetCompleted } from "../model/task-completion";
 import { PartialTaskCreation, TASK_CREATE_COPY, type CreateTask, type CreatedTaskReceipt, type CreateTaskResult } from "../model/task-create";
 import { DUPLICATE_TASK_COPY, type DuplicateTask } from "../model/task-duplicate";
 import { isEditableList, TaskEditError } from "../model/task-edit";
+import { HISTORY_COPY, type MoveToHistory } from "../model/task-history";
 import { DISBAND_TODAY_COPY, type DisbandToday, type MoveTask } from "../model/task-move";
 import { NOTE_PATH_COPY, type CopyTaskPath } from "../model/task-note-path";
 import { PERIOD_WRITE_COPY, type ChangePeriod, type PeriodChangeResult } from "../model/task-period";
@@ -61,6 +64,7 @@ type TaskEditHandlers = {
   onRenameTask?: RenameTask;
   onTransferTask?: TransferTask;
   onArchiveTask?: ArchiveTask;
+  onMoveToHistory?: MoveToHistory;
   onDuplicateTask?: DuplicateTask;
 };
 
@@ -74,6 +78,8 @@ export class CurrentTasksView extends ItemView {
   private stopWatching?: () => void;
   private relatedPaths = new Set<string>();
   private readingPaths?: ReadonlySet<string>;
+  private missingHistoryTargets = new Set<string>();
+  private readingHistoryTargets?: ReadonlySet<string>;
   private revision = 0;
   private isEditInFlight = false;
   private readonly pendingDuplicates = new Map<string, CreatedTaskReceipt>();
@@ -135,9 +141,15 @@ export class CurrentTasksView extends ItemView {
   async onOpen(): Promise<void> {
     this.root ??= createRoot(this.contentEl);
     this.render({ kind: loading });
-    this.stopWatching ??= watchCurrentTasks(this.app, (path) => this.relatedPaths.has(path) || this.readingPaths?.has(path) === true, () => {
-      if (!this.isEditInFlight) void this.refresh();
-    });
+    this.stopWatching ??= watchCurrentTasks(
+      this.app,
+      (path) => this.relatedPaths.has(path) || this.readingPaths?.has(path) === true,
+      () => { if (!this.isEditInFlight) void this.refresh(); },
+      (path) => {
+        const name = noteName(path)?.toLowerCase();
+        return Boolean(name && (this.missingHistoryTargets.has(name) || this.readingHistoryTargets?.has(name)));
+      },
+    );
     await this.refresh();
   }
 
@@ -147,6 +159,8 @@ export class CurrentTasksView extends ItemView {
     this.stopWatching = undefined;
     this.relatedPaths.clear();
     this.readingPaths = undefined;
+    this.missingHistoryTargets.clear();
+    this.readingHistoryTargets = undefined;
     this.root?.unmount();
     this.root = undefined;
   }
@@ -154,10 +168,17 @@ export class CurrentTasksView extends ItemView {
   private async refresh(): Promise<void> {
     const revision = ++this.revision;
     const readingPaths = new Set<string>();
+    const readingHistoryTargets = new Set<string>();
     this.readingPaths = readingPaths;
+    this.readingHistoryTargets = readingHistoryTargets;
     let state: CurrentTasksState;
     try {
-      const document = await readCurrentTasks(this.app, (path) => { readingPaths.add(path); });
+      const document = await readCurrentTasks(this.app, (path) => { readingPaths.add(path); }, {
+        onMissingHistoryLink: (link) => {
+          const name = noteName(link)?.toLowerCase();
+          if (name) readingHistoryTargets.add(name);
+        },
+      });
       state = document ? { kind: ready, document } : { kind: errorState, message: sourceMissing };
     } catch (error) {
       console.error(readLog, error);
@@ -167,6 +188,8 @@ export class CurrentTasksView extends ItemView {
     if (revision !== this.revision || !this.root) return;
     this.relatedPaths = readingPaths;
     this.readingPaths = undefined;
+    this.missingHistoryTargets = readingHistoryTargets;
+    this.readingHistoryTargets = undefined;
     if (isKindReady(state)) {
       const { groups } = state.document;
       void this.preferences.migrateCollapsedProjects(groups);
@@ -263,6 +286,11 @@ export class CurrentTasksView extends ItemView {
 
     return {
       onChangePeriod,
+      onMoveToHistory: async (selection) => {
+        const result = await this.withTaskEdit(state, () => transferCompletedToHistory(this.app, document, selection));
+        if (result?.moved && !result.failures.length) new Notice(HISTORY_COPY.success(result.moved));
+        return result ?? { moved: 0, failures: [{ title: selection?.title ?? HISTORY_COPY.bulkAction, message: busy }] };
+      },
       onSetCompleted: (task, completed) => this.runTaskEdit(
         state, () => setTaskCompletion(this.app, document, task, completed), completionLog, completionFailed,
       ),

@@ -25,10 +25,14 @@ function taskPropertiesFromMarkdown(markdown: string) {
 }
 
 export async function readTaskId(vault: Vault, file: TFile) {
-  return taskPropertiesFromMarkdown(await vault.read(file))?.id;
+  return (await readTaskProperties(vault, file))?.id;
 }
 
-export async function verifyTaskNote(vault: Vault, path: string, id: string, message: string) {
+export async function readTaskProperties(vault: Vault, file: TFile) {
+  return taskPropertiesFromMarkdown(await vault.read(file));
+}
+
+export async function verifyTaskNote(vault: Vault, path: string, id: string | undefined, message: string) {
   const file = vault.getFileByPath(path);
   if (!file) throw new TaskEditError(message);
   const { stat: { mtime, size } } = file;

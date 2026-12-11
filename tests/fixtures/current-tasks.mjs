@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 import { build } from "esbuild";
 import { renderToStaticMarkup } from "react-dom/server";
+import { historyFile } from "./task-history.mjs";
 import { externalListEdit, legacyTasks } from "./current-tasks-markdown.mjs";
 import {
   archiveTaskCase, blogTaskMarkdown, completionReviewNotes, createTaskCase, currentTasksExpected, differentTaskNoteMarkdown,
@@ -29,7 +30,7 @@ const projectLinks = [title, link];
 const { second, replacement, blog, blogTask } = completionReviewNotes;
 
 function taskFile(path) {
-  return { path, stat: { mtime: 0, size: taskNoteMarkdown.length } };
+  return { path, stat: { ctime: 0, mtime: 0, size: taskNoteMarkdown.length } };
 }
 
 function parseTaskFrontmatter(text) {
@@ -38,12 +39,15 @@ function parseTaskFrontmatter(text) {
   return Object.fromEntries(pairs);
 }
 
-export async function createCurrentTasksFixture({ settings = {}, taskNotePath = renameTaskCase.oldPath, secondTaskNotePath = second.path } = {}) {
+export async function createCurrentTasksFixture({
+  settings = {}, taskNotePath = renameTaskCase.oldPath, secondTaskNotePath = second.path, replacementNotePath = replacement.path,
+} = {}) {
   const { outputFiles: [bundle] } = await build({
     absWorkingDir: project,
     entryPoints: ["src/main.ts"],
     bundle: true,
     format: "cjs",
+    platform: "node",
     external: ["obsidian", "react", "react-dom", "zod"],
     write: false,
   });
@@ -63,7 +67,7 @@ export async function createCurrentTasksFixture({ settings = {}, taskNotePath = 
   const note = taskFile(taskNotePath);
   const taskAttachment = taskFile(notePathCopy.attachment);
   const secondNote = taskFile(secondTaskNotePath);
-  const replacementNote = taskFile(replacement.path);
+  const replacementNote = taskFile(replacementNotePath);
   const blogTaskNote = taskFile(blogTask.path);
   const blogNote = { path: blog.path };
   const projectNote = { path: notePath };
@@ -83,6 +87,7 @@ export async function createCurrentTasksFixture({ settings = {}, taskNotePath = 
     failNextNoteOpen: false,
     taskMarkdown: taskNoteMarkdown,
     secondTaskMarkdown: differentTaskNoteMarkdown,
+    secondLinkDestination: secondNote,
     shortLinkDestination: note,
     projectLinkDestination: projectNote,
     beforeReadSource: undefined,
@@ -282,6 +287,7 @@ export async function createCurrentTasksFixture({ settings = {}, taskNotePath = 
       return file;
     },
     async cachedRead(file) {
+      controls.onRead?.(file);
       const taskText = createdNotes.get(file.path)?.markdown ?? readTaskNote(file);
       if (taskText !== undefined) {
         await controls.afterCachedTaskRead?.(file);
@@ -292,18 +298,32 @@ export async function createCurrentTasksFixture({ settings = {}, taskNotePath = 
       return pending ?? controls.markdown;
     },
     async read(file) {
+      controls.onRead?.(file);
       if (file === source || file === renamedSource) await controls.beforeReadSource?.();
       const markdown = createdNotes.get(file.path)?.markdown ?? readTaskNote(file) ?? controls.markdown;
       if (file === note) await controls.afterReadTask?.();
       return markdown;
     },
     async process(file, update) {
+      const created = createdNotes.get(file.path);
+      if (created) {
+        await controls.beforeProcessHistory?.(file);
+        const next = update(created.markdown);
+        if (next !== created.markdown) {
+          file.stat.mtime++;
+          file.stat.size = next.length;
+          created.markdown = next;
+        }
+        return created.markdown;
+      }
       assert.ok(file === source || file === renamedSource);
       await controls.beforeProcess?.();
       const previous = controls.markdown;
       const next = update(previous);
+      await controls.afterSourceCallback?.();
       if (next !== previous) writes.push(next);
       controls.markdown = next;
+      await controls.afterSourceWrite?.();
       return next;
     },
     on(event, callback) {
@@ -322,6 +342,10 @@ export async function createCurrentTasksFixture({ settings = {}, taskNotePath = 
   };
   const emitModify = (file = source) => {
     emit("modify", file);
+    return new Promise(setImmediate);
+  };
+  const emitCreate = (file) => {
+    emit("create", file);
     return new Promise(setImmediate);
   };
 
@@ -368,16 +392,32 @@ export async function createCurrentTasksFixture({ settings = {}, taskNotePath = 
   });
 
   const metadataCache = {
+    on(event, callback) {
+      metadataListeners.set(callback, event);
+      return callback;
+    },
+    offref(ref) {
+      metadataListeners.delete(ref);
+    },
     getFirstLinkpathDest(link, from) {
-      assert.ok([source.path, renamedSource.path].includes(from));
+      controls.onResolveLink?.(link, from);
+      assert.ok([source.path, renamedSource.path, historyFile].includes(from));
       if (projectLinks.includes(link)) return controls.projectLinkDestination;
-      if (link === second.link) return secondNote;
+      if (link === second.link) return controls.secondLinkDestination;
       if (link === blog.link) return blogNote;
       if (link === blogTask.link) return blogTaskNote;
       if (link === "Черновик") return controls.shortLinkDestination;
+      if (indexedFiles.has(link)) return indexedFiles.get(link);
       if (createdNotes.has(link)) return createdNotes.get(link).file;
       return relatedNotes.get(link) ?? relatedNotes.get(`${link}.md`) ?? null;
     },
+  };
+  const metadataListeners = new Map();
+  const indexedFiles = new Map();
+  const emitIndexed = (shortName, file) => {
+    indexedFiles.set(shortName, file);
+    for (const [callback, event] of metadataListeners) if (event === "changed") callback(file);
+    return new Promise(setImmediate);
   };
   const fileManager = {
     async processFrontMatter(file, update) {
@@ -451,6 +491,8 @@ export async function createCurrentTasksFixture({ settings = {}, taskNotePath = 
     workspace,
     ribbonClick,
     emitModify,
+    emitCreate,
+    emitIndexed,
     get activeLeaf() {
       return activeLeaf;
     },

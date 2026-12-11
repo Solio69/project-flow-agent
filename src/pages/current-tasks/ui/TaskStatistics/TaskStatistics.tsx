@@ -2,6 +2,7 @@ import { useId, type Ref } from "react";
 import { OMIT_FROM_TAB_ORDER } from "../../../../shared/lib/dom";
 import type { TasksSnapshot } from "../../model/linked-tasks";
 import { calculateTaskStatistics, type StatisticsProject } from "../../model/task-statistics";
+import { HISTORY_COPY } from "../../model/task-history";
 import { periodText } from "../calendar-format";
 import { projectAppearance } from "../project-appearance";
 import { StatisticsPie } from "./StatisticsPie";
@@ -19,9 +20,11 @@ export function TaskStatistics({ document, headingRef }: {
   const projectsId = useId();
   const { period, isPeriodEmpty, hasDuplicatePeriodFields } = document ?? {};
   const isInvalidPeriod = Boolean(document && (hasDuplicatePeriodFields || (!period && !isPeriodEmpty)));
-  const stats = document && !isInvalidPeriod && calculateTaskStatistics(document.groups, period);
+  const stats = document && !isInvalidPeriod && !document.isHistoryUnavailable &&
+    calculateTaskStatistics(document.groups, period, document.historyGroups);
   const periodLabel = document && !isInvalidPeriod ? (period ? periodText(period) : allTasks) : undefined;
-  const message = document ? (isInvalidPeriod ? invalidPeriod : empty) : unavailable;
+  const message = document?.isHistoryUnavailable ? HISTORY_COPY.statisticsUnavailable :
+    document ? (isInvalidPeriod ? invalidPeriod : empty) : unavailable;
 
   function renderBar({ key, title, path, emoji, total, completed, progress }: StatisticsProject) {
     const appearance = projectAppearance(path);
