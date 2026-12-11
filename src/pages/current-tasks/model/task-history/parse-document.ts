@@ -3,12 +3,16 @@ import { EMPTY_STRING } from "../../../../shared/lib";
 import { noteName } from "../../../../shared/lib/note-path";
 import {
   HISTORY_CHECKBOX, HISTORY_EXTERNAL_LINK, HISTORY_HEADING, HISTORY_ISO_HEADING, HISTORY_LINE_BREAK,
-  HISTORY_LINK_ESCAPE, HISTORY_MARKDOWN_DESTINATION, HISTORY_WIKI_LINK,
+  HISTORY_LINK_ESCAPE, HISTORY_MARKDOWN_DESTINATION, HISTORY_WIKI_LINK, LEGACY_HISTORY_PERIOD,
 } from "./constants";
 import { historyMarkdownContext, isEscaped, maskRange } from "./markdown-context";
 
 export type HistoryReference = { link: string; raw: string; target: string; offset: number; targetOffset: number; isAngleLink?: boolean };
-export type HistoryRow = { line: number; title: string; reference?: HistoryReference; project?: string; projectReference?: HistoryReference };
+export type HistoryPeriodContext = { line: number; label: string };
+export type HistoryRow = {
+  line: number; title: string; reference?: HistoryReference; project?: string; projectReference?: HistoryReference;
+  legacyPeriod?: HistoryPeriodContext; legacyDate?: string;
+};
 type InlineReference = { title?: string; reference?: HistoryReference };
 type HistoryHeading = { index: number; text: string; depth: number };
 
@@ -85,6 +89,8 @@ export function parseHistoryDocument(markdown: string) {
   const comments: { line: number; text: string }[] = [];
   let project: string | undefined;
   let projectReference: HistoryReference | undefined;
+  let legacyPeriod: HistoryPeriodContext | undefined;
+  let legacyDate: { depth: number; label: string } | undefined;
 
   function readList(list: List, isRoot: boolean) {
     for (const item of list.children) {
@@ -108,7 +114,7 @@ export function parseHistoryDocument(markdown: string) {
           const task = text.slice(checkbox.length).trim();
           const link = paragraph.type === "paragraph" ? inlineReference(paragraph.children, markdown, source, taskStart) : undefined;
           const { title, reference } = link ?? {};
-          if (task || reference) rows.push({ line, title: title ?? task, reference, project, projectReference });
+          if (task || reference) rows.push({ line, title: title ?? task, reference, project, projectReference, legacyPeriod, legacyDate: legacyDate?.label });
           if (isRoot && item.position?.end.line === line && item.position.start.column === 1 && reference) {
             const end = item.position.end.offset ?? start;
             const separator = HISTORY_LINE_BREAK.exec(source.slice(end));
@@ -128,10 +134,17 @@ export function parseHistoryDocument(markdown: string) {
       const title = HISTORY_HEADING.exec(text)?.[2] ?? text;
       const { depth } = node;
       headings.push({ index: start.line - 1, text, depth });
-      if (depth <= 2 || HISTORY_ISO_HEADING.test(title)) {
+      if (depth <= 2) {
         project = undefined;
         projectReference = undefined;
+        legacyPeriod = LEGACY_HISTORY_PERIOD.test(title) ? { line: start.line, label: title } : undefined;
+        legacyDate = undefined;
+      } else if (HISTORY_ISO_HEADING.test(title)) {
+        project = undefined;
+        projectReference = undefined;
+        legacyDate = legacyPeriod ? { depth, label: title } : undefined;
       } else {
+        if (legacyDate && depth <= legacyDate.depth) legacyDate = undefined;
         const label = inlineReference(node.children, markdown, source, start.offset ?? 0);
         project = label?.title ?? title;
         projectReference = label?.reference;

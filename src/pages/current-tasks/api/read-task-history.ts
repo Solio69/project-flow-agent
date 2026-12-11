@@ -2,13 +2,15 @@ import { parseLinktext, type App, type TFile } from "obsidian";
 import { resolveLink } from "../../../shared/api/obsidian";
 import { MARKDOWN_EXTENSION_PATTERN, noteName, VAULT_PATH_SEPARATOR, vaultParentPath } from "../../../shared/lib/note-path";
 import { TASK_GROUP_KIND } from "../model/current-tasks.constants";
-import type { LinkedTask, LinkedTaskGroup } from "../model/linked-tasks";
+import type { LinkedHistoryGroup, LinkedTask, LinkedTaskGroup } from "../model/linked-tasks";
+import { EMPTY_STRING } from "../../../shared/lib";
 import { projectFolder } from "../model/project-folder";
 import { parseHistoryDocument, TASK_HISTORY_FILE } from "../model/task-history";
 import { historyJournals, matchesHistoryJournal } from "../model/task-history/journal";
 import { HISTORY_UNKNOWN_PROJECT } from "../model/task-history/constants";
 import { isTodayGroup } from "../model/task-group";
 import { readCachedTaskProperties } from "./task-note-id";
+import { emojiForProject } from "./project-emojis";
 
 export function taskHistoryPath(sourcePath: string) {
   const parent = vaultParentPath(sourcePath);
@@ -25,8 +27,8 @@ export function resolveHistoryFile(app: App, sourcePath: string, link: string | 
 
 export async function readHistoryGroups(
   app: App, sourcePath: string, groups: LinkedTaskGroup[], onRelatedPath: (path: string) => void,
-  onMissingLink?: (link: string) => void,
-): Promise<LinkedTaskGroup[]> {
+  onMissingLink?: (link: string) => void, projectEmojis?: Record<string, unknown>,
+): Promise<LinkedHistoryGroup[]> {
   const historyPath = taskHistoryPath(sourcePath);
   onRelatedPath(historyPath);
   const history = app.vault.getFileByPath(historyPath);
@@ -60,7 +62,7 @@ export async function readHistoryGroups(
   }
   const projectGroups = groups.filter((group) => !isTodayGroup(group));
   const rows = await Promise.all(parsed.map(async (row) => {
-    const { reference, project, projectReference, line, title } = row;
+    const { reference, project, projectReference, line, title, legacyPeriod, legacyDate } = row;
     const linked = resolveHistoryFile(app, historyPath, reference?.link) ??
       (reference ? pendingLinks.get(reference.raw) ?? undefined : undefined);
     if (linked) onRelatedPath(linked.path);
@@ -78,19 +80,22 @@ export async function readHistoryGroups(
     const currentProject = ambiguous ? undefined : current;
     const notePath = currentProject?.notePath ?? projectFile?.path;
     const projectTitle = currentProject?.title ?? (projectFile && noteName(projectFile.path)) ?? project ?? folder;
+    const { subpath } = reference ? parseLinktext(reference.link) : {};
     const task: LinkedTask = {
       line, title, completed: true,
-      link: reference?.link, notePath: linked?.path, projectPath: notePath,
+      link: linked ? `${linked.path}${subpath ?? EMPTY_STRING}` : reference?.link, notePath: linked?.path, projectPath: notePath,
     };
     if (linked) {
       const taskProperties = await read(linked);
       task.id = taskProperties?.id;
       task.completedAt = taskProperties?.completedAt;
     }
+    const iconPath = notePath ?? folder;
+    const projectEmoji = currentProject?.projectEmoji ?? (iconPath ? emojiForProject(projectEmojis, iconPath) : undefined);
     return {
       kind: projectTitle ? TASK_GROUP_KIND.project : TASK_GROUP_KIND.today,
       line, title: projectTitle ?? HISTORY_UNKNOWN_PROJECT, notePath, link: currentProject?.link,
-      projectEmoji: currentProject?.projectEmoji, tasks: [task],
+      projectEmoji, legacyPeriod, legacyDate, legacyProject: legacyPeriod ? project : undefined, tasks: [task],
     };
   }));
   return rows;

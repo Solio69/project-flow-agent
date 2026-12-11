@@ -1,4 +1,5 @@
 import type { CurrentTask, CurrentTaskGroup, CurrentTasksDocument } from "./types";
+import type { HistoryPeriodContext } from "./task-history/parse-document";
 
 export type LinkedTask = CurrentTask & {
   notePath?: string;
@@ -14,9 +15,15 @@ export interface LinkedTaskGroup extends CurrentTaskGroup<LinkedTask> {
   projectEmoji?: string;
 }
 
+export type LinkedHistoryGroup = LinkedTaskGroup & {
+  legacyPeriod?: HistoryPeriodContext;
+  legacyDate?: string;
+  legacyProject?: string;
+};
+
 export interface TasksSnapshot extends CurrentTasksDocument<LinkedTaskGroup> {
   sourcePath: string;
   sourceMarkdown: string;
-  historyGroups?: LinkedTaskGroup[];
+  historyGroups?: LinkedHistoryGroup[];
   isHistoryUnavailable?: boolean;
 }

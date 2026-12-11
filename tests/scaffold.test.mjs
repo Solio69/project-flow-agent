@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 import { test } from "node:test";
 import { build } from "esbuild";
+import { cloneElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { historyFile, historyTransferCase } from "./fixtures/task-history.mjs";
 import { appendExternalListEdit, createClipboardFixture, createCurrentTasksFixture } from "./fixtures/current-tasks.mjs";
@@ -632,8 +633,9 @@ async function openHistoryFixture(t, { isArchived = true, markdown, taskMarkdown
   controls.markdown = markdown ?? (isArchived ? historyTransferCase.before : historyTransferCase.working);
   controls.taskMarkdown = taskMarkdown ?? historyTransferCase.taskBody;
   await ribbonClick();
-  t.after(() => fixture.activeLeaf.view.onClose());
-  const { app: { vault } } = fixture.activeLeaf;
+  const { activeLeaf } = fixture;
+  t.after(() => activeLeaf.view?.onClose());
+  const { app: { vault } } = activeLeaf;
   const history = await vault.create(historyFile, historyMarkdown ?? historyTransferCase.history);
   await fixture.emitModify(history);
   return { ...fixture, vault, history, props: () => fixture.mounts.at(-1).element.props };
@@ -708,6 +710,215 @@ test("архивация чинит уже записанную ссылку и�
   controls.updateLinksAfterRename = false;
   assert.equal((await props().onMoveToHistory()).moved, 1);
   assert.equal(await vault.read(history), historyTransferCase.historyWithMarkdown);
+});
+
+test("экран истории открывается из панели и стрелка возвращает к списку одним шагом", async (t) => {
+  const { activeLeaf, props, mounts, note, openedNotes } = await openHistoryFixture(t, {
+    historyMarkdown: historyTransferCase.historyWithMarkdown,
+  });
+  const current = () => mounts.at(-1).markup;
+  assert.match(current(), /Перенести выполненные в историю<\/button>\s*<button[^>]*aria-label="История"/u);
+  assert.match(current(), /Сегодня <span[^>]*>1 задача/u);
+  const { type } = activeLeaf.getViewState();
+  await activeLeaf.openFile(note);
+  activeLeaf.history.length = 0;
+  await activeLeaf.setViewState({ type });
+  activeLeaf.view.contentEl.scrollTop = 320;
+  await props().onOpenHistory();
+  assert.match(current(), /Назад к текущим задачам/u);
+  assert.match(current(), /Без даты выполнения/u);
+  assert.match(current(), /Период 12\.10-18\.10\.2026/u);
+  assert.match(current(), /Старая текстовая задача/u);
+  assert.match(current(), /Ноябрь 2026/u);
+  activeLeaf.pinned = true;
+  await props().onOpenHistoryNote(note.path);
+  assert.equal(openedNotes.at(-1), note.path);
+  assert.equal(activeLeaf.getViewState().state.screen, "history");
+  await props().onBackFromHistory();
+  assert.equal(props().historyReturnScroll, 320);
+  await activeLeaf.goForward();
+  assert.match(current(), /Назад к текущим задачам/u);
+  const historyPeriod = { start: "2026-11-29", end: "2026-11-29" };
+  await props().onChangeHistoryPeriod(historyPeriod);
+  activeLeaf.pinned = false;
+  await props().onOpenHistoryNote(note.path);
+  assert.equal(activeLeaf.getViewState().state.file, note.path);
+  await activeLeaf.goBack();
+  assert.equal(props().historyPeriod?.start, historyPeriod.start);
+  await props().onBackFromHistory();
+  assert.doesNotMatch(current(), /Назад к текущим задачам/u);
+  assert.equal(activeLeaf.history.length, 1);
+  await activeLeaf.goBack();
+  assert.equal(activeLeaf.getViewState().state.file, note.path);
+});
+
+test("штатный Back восстанавливает прокрутку и исходную ссылку истории после заметки", async (t) => {
+  const { activeLeaf, props, note } = await openHistoryFixture(t, { historyMarkdown: historyTransferCase.historyWithMarkdown });
+  const listScroll = 240;
+  const historyScroll = 640;
+  const openMonths = ["2026-11", "2026-10"];
+  activeLeaf.view.contentEl.scrollTop = listScroll;
+  await props().onOpenHistory();
+  assert.equal(props().historyPosition, undefined);
+  const originalView = activeLeaf.view;
+  const task = props().state.document.historyGroups.flatMap(({tasks}) => tasks).find(({notePath}) => notePath === note.path);
+  const { link, line, title } = task;
+  const origin = { line, title, openMonths };
+  const position = { scrollTop: historyScroll, focus: { link, line, title }, openMonths };
+  const period = { start: "2026-11-29", end: "2026-11-29" };
+  await props().onChangeHistoryPeriod(period);
+  originalView.contentEl.scrollTop = historyScroll;
+  await props().onOpenHistoryNote(link, false, origin);
+  assert.deepEqual(structuredClone(activeLeaf.history.at(-1).ephemeralState.historyNotePosition), position);
+  await activeLeaf.goBack();
+  assert.notEqual(activeLeaf.view, originalView);
+  assert.deepEqual(structuredClone(props().historyPosition), position);
+  assert.deepEqual(structuredClone(props().historyPeriod), period);
+  assert.equal(props().historyReturnScroll, listScroll);
+  await props().onBackFromHistory();
+  await activeLeaf.goForward();
+  assert.equal(props().isHistoryOpen, true);
+  assert.equal(props().historyPosition, undefined);
+
+  activeLeaf.pinned = true;
+  activeLeaf.view.contentEl.scrollTop = historyScroll;
+  await props().onOpenHistoryNote(link, false, origin);
+  assert.equal(activeLeaf.view.contentEl.scrollTop, historyScroll);
+  assert.equal(activeLeaf.getViewState().ephemeralState.historyNotePosition, undefined);
+});
+
+test("повторный штатный Back после Forward восстанавливает актуальную позицию истории", async (t) => {
+  const { activeLeaf, props, note } = await openHistoryFixture(t, { historyMarkdown: historyTransferCase.historyWithMarkdown });
+  const listScroll = 240;
+  const { type } = activeLeaf.getViewState();
+  await activeLeaf.openFile(note);
+  await activeLeaf.setViewState({ type });
+  activeLeaf.view.contentEl.scrollTop = listScroll;
+  await props().onOpenHistory();
+  const task = props().state.document.historyGroups.flatMap(({tasks}) => tasks).find(({notePath}) => notePath === note.path);
+  const { link, line, title } = task;
+  const focus = { link, line, title };
+  const period = { start: "2026-11-29", end: "2026-11-29" };
+  await props().onChangeHistoryPeriod(period);
+  activeLeaf.view.contentEl.scrollTop = 640;
+  await props().onOpenHistoryNote(link, false, { line, title, openMonths: ["2026-11"] });
+  await activeLeaf.goBack();
+  assert.deepEqual(structuredClone(props().historyPosition), { scrollTop: 640, focus, openMonths: ["2026-11"] });
+
+  for (const [scrollTop, openMonths] of [[910, ["2026-11", "2026-10"]], [420, ["2026-11"]]]) {
+    const { contentEl } = activeLeaf.view;
+    contentEl.scrollTop = scrollTop;
+    contentEl.querySelector = () => ({
+      ownerDocument: { activeElement: null },
+      querySelectorAll: () => openMonths.map((historyMonth) => ({ open: true, dataset: { historyMonth } })),
+    });
+    await activeLeaf.goForward();
+    assert.equal(activeLeaf.getViewState().state.file, note.path);
+    await activeLeaf.goBack();
+    assert.deepEqual(structuredClone(props().historyPosition), { scrollTop, focus, openMonths });
+    assert.deepEqual(structuredClone(props().historyPeriod), period);
+    assert.equal(props().historyReturnScroll, listScroll);
+  }
+
+  await props().onBackFromHistory();
+  await activeLeaf.goBack();
+  assert.equal(activeLeaf.getViewState().state.file, note.path);
+  await activeLeaf.goForward();
+  assert.equal(props().isHistoryOpen, false);
+  await activeLeaf.goForward();
+  assert.equal(props().isHistoryOpen, true);
+  assert.equal(props().historyPosition, undefined);
+  assert.deepEqual(structuredClone(props().historyPeriod), period);
+});
+
+test("открытая история показывает недоступность исходной заметки и сохраняет возврат", async (t) => {
+  const { activeLeaf, controls, props, mounts, emitModify } = await openHistoryFixture(t);
+  await props().onOpenHistory();
+  const { state: { document: { sourcePath } } } = props();
+  const screen = () => mounts.at(-1).markup.split('class="pfa-task-history"')[1];
+  assert.match(screen(), /Старая текстовая задача/u);
+
+  controls.sourceAvailable = false;
+  await emitModify();
+  assert.match(screen(), /role="alert">Заметка «Текущие задачи\.md» не найдена в этом хранилище\.<\/p>/u);
+  assert.doesNotMatch(screen(), /В истории пока нет задач/u);
+
+  controls.sourceAvailable = true;
+  controls.onRead = ({ path }) => {
+    if (path === sourcePath) throw new Error("Источник недоступен для чтения");
+  };
+  await emitModify();
+  assert.match(screen(), /role="alert">Не удалось прочитать «Текущие задачи\.md»\.<\/p>/u);
+  assert.doesNotMatch(screen(), /В истории пока нет задач/u);
+  assert.match(screen(), /<button(?![^>]*\bdisabled\b)[^>]*aria-label="Назад к текущим задачам"/u);
+  await props().onBackFromHistory();
+  assert.equal(activeLeaf.getViewState().state.screen, undefined);
+
+  controls.onRead = undefined;
+  await emitModify();
+  await props().onOpenHistory();
+  assert.match(screen(), /Старая текстовая задача/u);
+});
+
+test("история показывает загрузку до получения результата и сохраняет стрелку", async (t) => {
+  const { props, mounts } = await openHistoryFixture(t);
+  await props().onOpenHistory();
+  const { element } = mounts.at(-1);
+  const pending = cloneElement(element, { state: { kind: "loading" } });
+  const screen = renderToStaticMarkup(pending).split('class="pfa-task-history"')[1];
+  assert.match(screen, /role="status">Читаю заметку…<\/p>/u);
+  assert.doesNotMatch(screen, /В истории пока нет задач/u);
+  assert.match(screen, /<button(?![^>]*\bdisabled\b)[^>]*aria-label="Назад к текущим задачам"/u);
+});
+
+test("фильтр истории независим, включает границы и отслеживает правки и перенос", async (t) => {
+  const { activeLeaf, controls, props, mounts, vault, history, note, emitModify } = await openHistoryFixture(t);
+  const current = () => mounts.at(-1).markup;
+  await props().onOpenHistory();
+  const before = props().state.document.period;
+  assert.match(current(), /Старая текстовая задача/u);
+  await props().onChangeHistoryPeriod({ start: "2026-11-28", end: "2026-11-29" });
+  assert.match(current(), /За этот период выполненных задач в истории нет/u);
+  assert.deepEqual(props().state.document.period, before);
+  await activeLeaf.goBack();
+  assert.equal((await props().onMoveToHistory()).moved, 1);
+  assert.match(current(), /Сегодня <span[^>]*>0 задач/u);
+  await props().onOpenHistory();
+  assert.match(current(), /datetime="2026-11-29"/iu);
+  assert.doesNotMatch(current(), /Старая текстовая задача/u);
+  controls.taskMarkdown = controls.taskMarkdown.replace("2026-11-29", "2026-11-28");
+  note.stat.mtime++;
+  await emitModify(note);
+  assert.match(current(), /datetime="2026-11-28"/iu);
+  assert.doesNotMatch(current(), /datetime="2026-11-29"/iu);
+  await props().onChangeHistoryPeriod(undefined);
+  assert.match(current(), /Старая текстовая задача/u);
+  assert.match(current(), /<details[^>]+open=""/u);
+  await vault.process(history, () => "");
+  await emitModify(history);
+  assert.match(current(), /В истории пока нет задач/u);
+  await activeLeaf.goBack();
+  await props().onOpenStatistics();
+  assert.deepEqual(props().state.document.period, before);
+  assert.match(current(), /class="pfa-stats-period">1–3 декабря/u);
+});
+
+test("история сохраняет старую неделю, вложенную дату и проект без подстановки completed_at", async (t) => {
+  const { taskPath } = archiveTaskCase;
+  const legacyWeek = "Неделя 31.08–06.09";
+  const legacyDate = "2026-09-06";
+  const legacyProject = "Сделаны задачи по контенту";
+  const historyMarkdown = `## ${legacyWeek}\n\n### ${legacyDate}\n\n#### ${legacyProject}\n- [x] [[${taskPath}]]\n`;
+  const { props, mounts } = await openHistoryFixture(t, { historyMarkdown, taskMarkdown: "Заметка без даты выполнения" });
+  const [group] = props().state.document.historyGroups;
+  assert.equal(group.legacyPeriod?.label, legacyWeek);
+  assert.equal(group.legacyDate, legacyDate);
+  assert.equal(group.tasks[0].completedAt, undefined);
+  await props().onOpenHistory();
+  const markup = mounts.at(-1).markup;
+  for (const context of [legacyWeek, legacyDate, legacyProject, "Без даты выполнения"]) assert.ok(markup.includes(context), context);
+  await props().onChangeHistoryPeriod({ start: legacyDate, end: legacyDate });
+  assert.match(mounts.at(-1).markup, /За этот период выполненных задач в истории нет/u);
 });
 
 test("скрытые ссылки в YAML и комментариях не подтверждают запись истории", async (t) => {

@@ -33,6 +33,7 @@ export const HISTORY_NEW_TASK_PREFIX = "- [x] ";
 export const HISTORY_WIKI_LINK = /\[\[([^\]|\r\n]+)(?:\|([^\]\r\n]+))?\]\]/gu;
 export const HISTORY_MARKDOWN_DESTINATION = /^\]\([ \t]*(?:<([^>\r\n]+)>|((?:\\.|[^()\s]|\([^()]*\))+))/u;
 export const HISTORY_ISO_HEADING = /^\d{4}-\d{2}(?:-\d{2})?$/u;
+export const LEGACY_HISTORY_PERIOD = /^(?:Период|Неделя)\s+/iu;
 export const HISTORY_LINE_BREAK = /(\r\n|\n|\r)/u;
 export const OBSIDIAN_COMMENT = "%%";
 export const FRONTMATTER_START = "---";

@@ -3,8 +3,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { isFiniteNumber, isRecord } from "../../../shared/lib";
 import { noteName } from "../../../shared/lib/note-path";
 import { CurrentTasks } from "./CurrentTasks";
+import { captureHistoryPosition, readHistoryPosition, type HistoryPosition, type OpenHistoryNote } from "./TaskHistory";
 import { collectTaskPanels, type ViewPreferences } from "../model/view-preferences";
-import { ERROR_COPY, RESTORING_STATISTICS_SCREEN, STATISTICS_SCREEN } from "./current-tasks-view.constants";
+import { ERROR_COPY, HISTORY_SCREEN, PREVIOUS_HISTORY_ENTRY, STATISTICS_SCREEN, type Subpage } from "./current-tasks-view.constants";
 import { CURRENT_TASKS_TITLE, CURRENT_TASKS_VIEW, LIST_KEY_SEPARATOR } from "../model/current-tasks.constants";
 import {
   archiveCurrentTask,
@@ -38,12 +39,15 @@ import { PartialTaskTransfer, TASK_TRANSFER_COPY, type TransferTask, type Transf
 import type { ReorderTask } from "../model/task-reorder";
 import { isKindReady, type CurrentTasksState } from "../model/view-state";
 import { CURRENT_TASKS_STATE } from "../model/view-state.constants";
+import { periodDateSchema } from "../model/period-properties";
+import type { TaskPeriod } from "../model/types";
+import { taskHistoryPath } from "../api/read-task-history";
 
 const { loading, error: errorState, ready } = CURRENT_TASKS_STATE;
 const {
   sourceMissing, sourceUnreadable, noteOpenFailed, readLog, openLog, periodLog, copyPathLog, duplicateLog,
   completionLog, completionFailed, moveLog, moveFailed, reorderLog, reorderFailed, createLog, renameLog, transferLog, archiveLog,
-  statisticsNavigationFailed, statisticsNavigationLog, disbandLog,
+  statisticsNavigationFailed, statisticsNavigationLog, historyNavigationFailed, historyNavigationLog, disbandLog,
 } = ERROR_COPY;
 const { failed: createFailed, busy } = TASK_CREATE_COPY;
 const { failed: renameFailed } = TASK_RENAME_COPY;
@@ -68,13 +72,47 @@ type TaskEditHandlers = {
   onDuplicateTask?: DuplicateTask;
 };
 
+type ListEntry = { scrollTop?: number };
+
+function readSubpage(state: unknown): Subpage | undefined {
+  if (!isRecord(state)) return;
+  const { screen } = state;
+  if (screen === STATISTICS_SCREEN || screen === HISTORY_SCREEN) return screen;
+}
+
+function isHistoryPeriod(value: unknown): value is TaskPeriod {
+  if (!isRecord(value)) return false;
+  const { start, end } = value;
+  return typeof start === "string" && typeof end === "string" && start <= end &&
+    periodDateSchema.safeParse(start).success && periodDateSchema.safeParse(end).success;
+}
+
+async function backToTaskList(leaf: WorkspaceLeaf) {
+  if (!("history" in leaf)) return false;
+  const { history } = leaf;
+  if (!history || typeof history !== "object" || !("backHistory" in history) || !("go" in history)) return false;
+  const { backHistory, go } = history;
+  if (!Array.isArray(backHistory) || typeof go !== "function") return false;
+  const previous: unknown = backHistory[backHistory.length - 1];
+  if (!isRecord(previous) || !isRecord(previous.state)) return false;
+  const { type, state } = previous.state;
+  if (type !== CURRENT_TASKS_VIEW || readSubpage(state)) return false;
+  await go.call(history, PREVIOUS_HISTORY_ENTRY);
+  return true;
+}
+
 export class CurrentTasksView extends ItemView {
   navigation = true;
 
   private root?: Root;
   private state: CurrentTasksState = { kind: loading };
-  private screen?: typeof STATISTICS_SCREEN | typeof RESTORING_STATISTICS_SCREEN;
-  private statisticsListEntry?: { scrollTop?: number };
+  private screen?: Subpage;
+  private isListState = false;
+  private restoreScreen?: { page: Subpage; isFromList: boolean };
+  private readonly listEntries: Partial<Record<Subpage, ListEntry>> = {};
+  private historyPeriod?: TaskPeriod;
+  private historyNoteExit?: HistoryPosition;
+  private historyPosition?: HistoryPosition;
   private stopWatching?: () => void;
   private relatedPaths = new Set<string>();
   private readingPaths?: ReadonlySet<string>;
@@ -96,25 +134,23 @@ export class CurrentTasksView extends ItemView {
     return CURRENT_TASKS_TITLE;
   }
 
-  private get isStatisticsOpen(): boolean {
-    return this.screen === STATISTICS_SCREEN;
-  }
-
   override getState(): Record<string, unknown> {
-    return this.isStatisticsOpen ? { screen: STATISTICS_SCREEN } : {};
+    return this.screen ? { screen: this.screen } : {};
   }
 
   override async setState(state: unknown, result: ViewStateResult): Promise<void> {
     await super.setState(state, result);
-    const wasStatisticsOpen = this.isStatisticsOpen;
-    const isStatisticsRequested = isRecord(state) && state.screen === STATISTICS_SCREEN;
-    const statisticsScreen = this.statisticsListEntry ? STATISTICS_SCREEN : RESTORING_STATISTICS_SCREEN;
-    this.screen = isStatisticsRequested ? statisticsScreen : undefined;
-    const { isStatisticsOpen } = this;
-    if (isStatisticsOpen === wasStatisticsOpen) return;
+    const previous = this.screen;
+    const requested = readSubpage(state);
+    const isFromList = this.isListState;
+    this.isListState = requested === undefined;
+    this.screen = requested && this.listEntries[requested] ? requested : undefined;
+    this.restoreScreen = !this.screen && requested ? { page: requested, isFromList } : undefined;
+    if (this.screen !== HISTORY_SCREEN) this.historyPosition = undefined;
+    if (this.screen === previous) return;
 
-    if (isStatisticsOpen) {
-      this.statisticsListEntry = { scrollTop: this.contentEl.scrollTop };
+    if (this.screen) {
+      this.listEntries[this.screen] = { scrollTop: this.contentEl.scrollTop };
       result.history = true;
     }
     this.render();
@@ -122,19 +158,33 @@ export class CurrentTasksView extends ItemView {
 
   override getEphemeralState(): Record<string, unknown> {
     const state = super.getEphemeralState();
-    const { isStatisticsOpen, statisticsListEntry } = this;
-    return isStatisticsOpen && statisticsListEntry ? { ...state, statisticsListEntry } : state;
+    if (this.screen === STATISTICS_SCREEN) return { ...state, statisticsListEntry: this.listEntries[STATISTICS_SCREEN] };
+    if (this.screen === HISTORY_SCREEN) {
+      const { historyNoteExit, historyPosition } = this;
+      const previous = historyNoteExit ?? historyPosition;
+      return {
+        ...state, historyListEntry: this.listEntries[HISTORY_SCREEN], historyPeriod: this.historyPeriod,
+        historyNotePosition: previous && captureHistoryPosition(this.contentEl, previous, historyNoteExit !== undefined),
+      };
+    }
+    return state;
   }
 
   override setEphemeralState(state: unknown): void {
     super.setEphemeralState(state);
-    if (this.screen !== RESTORING_STATISTICS_SCREEN || !isRecord(state)) return;
-
-    const { statisticsListEntry } = state;
-    if (!isRecord(statisticsListEntry)) return;
-    const { scrollTop } = statisticsListEntry;
-    this.statisticsListEntry = { scrollTop: isFiniteNumber(scrollTop) ? scrollTop : undefined };
-    this.screen = STATISTICS_SCREEN;
+    const { restoreScreen } = this;
+    if (!restoreScreen || !isRecord(state)) return;
+    const { page, isFromList } = restoreScreen;
+    const entry = page === STATISTICS_SCREEN ? state.statisticsListEntry : state.historyListEntry;
+    if (!isRecord(entry)) return;
+    const { scrollTop } = entry;
+    this.listEntries[page] = { scrollTop: isFiniteNumber(scrollTop) ? scrollTop : undefined };
+    if (page === HISTORY_SCREEN) {
+      if (isHistoryPeriod(state.historyPeriod)) this.historyPeriod = state.historyPeriod;
+      this.historyPosition = isFromList ? undefined : readHistoryPosition(state.historyNotePosition);
+    }
+    this.screen = page;
+    this.restoreScreen = undefined;
     this.render();
   }
 
@@ -199,13 +249,45 @@ export class CurrentTasksView extends ItemView {
 
   private render(state = this.state): void {
     this.state = state;
-    const onOpenStatistics = async () => {
-      this.statisticsListEntry ??= { scrollTop: this.contentEl.scrollTop };
+    const openSubpage = async (screen: Subpage) => {
+      this.listEntries[screen] ??= { scrollTop: this.contentEl.scrollTop };
       try {
-        await this.leaf.setViewState({ type: CURRENT_TASKS_VIEW, state: { screen: STATISTICS_SCREEN } });
+        await this.leaf.setViewState({ type: CURRENT_TASKS_VIEW, state: { screen } });
       } catch (error) {
-        console.error(statisticsNavigationLog, error);
-        new Notice(statisticsNavigationFailed);
+        const isHistory = screen === HISTORY_SCREEN;
+        console.error(isHistory ? historyNavigationLog : statisticsNavigationLog, error);
+        new Notice(isHistory ? historyNavigationFailed : statisticsNavigationFailed);
+      }
+    };
+    const onBackFromHistory = async () => {
+      if (this.screen !== HISTORY_SCREEN) return;
+      try {
+        if (!await backToTaskList(this.leaf)) await this.leaf.setViewState({ type: CURRENT_TASKS_VIEW, state: {} });
+      } catch (error) {
+        console.error(historyNavigationLog, error);
+        new Notice(historyNavigationFailed);
+      }
+    };
+    const onChangeHistoryPeriod: ChangePeriod = async (period) => {
+      if (period && !isHistoryPeriod(period)) return { ok: false, message: PERIOD_WRITE_COPY.invalid };
+      this.historyPeriod = period;
+      this.render();
+      return { ok: true };
+    };
+    const onOpenHistoryNote: OpenHistoryNote = async (link, forceNewTab = false, origin) => {
+      if (!isKindReady(state)) return;
+      const { sourcePath } = state.document;
+      const opensInSameTab = !forceNewTab && !this.leaf.getViewState().pinned;
+      const position = opensInSameTab ? {
+        scrollTop: this.contentEl.scrollTop,
+        focus: { link, line: origin?.line, title: origin?.title },
+        openMonths: origin?.openMonths,
+      } : undefined;
+      if (position) this.historyNoteExit = position;
+      try {
+        await this.openNote(() => openLinkedNote(this.app, this.leaf, taskHistoryPath(sourcePath), link, forceNewTab, true));
+      } finally {
+        if (this.historyNoteExit === position) this.historyNoteExit = undefined;
       }
     };
     const onOpenNote = async (link: string, forceNewTab = false) => {
@@ -240,9 +322,17 @@ export class CurrentTasksView extends ItemView {
         state={state}
         preferences={this.preferences}
         scrollContainer={this.contentEl}
-        isStatisticsOpen={this.isStatisticsOpen}
-        statisticsReturnScroll={this.statisticsListEntry?.scrollTop}
-        onOpenStatistics={onOpenStatistics}
+        isStatisticsOpen={this.screen === STATISTICS_SCREEN}
+        statisticsReturnScroll={this.listEntries[STATISTICS_SCREEN]?.scrollTop}
+        onOpenStatistics={() => openSubpage(STATISTICS_SCREEN)}
+        isHistoryOpen={this.screen === HISTORY_SCREEN}
+        historyReturnScroll={this.listEntries[HISTORY_SCREEN]?.scrollTop}
+        historyPeriod={this.historyPeriod}
+        historyPosition={this.historyPosition}
+        onOpenHistory={() => openSubpage(HISTORY_SCREEN)}
+        onBackFromHistory={onBackFromHistory}
+        onChangeHistoryPeriod={onChangeHistoryPeriod}
+        onOpenHistoryNote={onOpenHistoryNote}
         onOpenNote={onOpenNote}
         onOpenSource={onOpenSource}
         onCopyTaskPath={onCopyTaskPath}

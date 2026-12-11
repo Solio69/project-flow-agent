@@ -1,8 +1,9 @@
 import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ALERT_ROLE, FOCUS_WITHOUT_SCROLL, OMIT_FROM_TAB_ORDER } from "../../../../shared/lib/dom";
+import { FOCUS_WITHOUT_SCROLL, OMIT_FROM_TAB_ORDER } from "../../../../shared/lib/dom";
 import { CreateTaskDialog, type CreateTaskProject, type RequestCreateTask, type RequestDuplicateTask } from "../dialogs/CreateTaskDialog";
 import { TasksList } from "../TasksList";
 import { TaskStatistics } from "../TaskStatistics";
+import { TaskHistory, type HistoryPosition, type OpenHistoryNote } from "../TaskHistory";
 import { BackToTop } from "../BackToTop";
 import { NoteLink, type OpenNote } from "../NoteLink";
 import { RenameTaskDialog, type RenameSelection, type RequestRenameTask } from "../dialogs/RenameTaskDialog";
@@ -24,8 +25,9 @@ import type { DisbandToday, MoveTask } from "../../model/task-move";
 import type { ChangePeriod } from "../../model/task-period";
 import type { RenameTask } from "../../model/task-rename";
 import type { TransferReceipt, TransferSelection, TransferTask } from "../../model/task-transfer";
-import { LOADING_STATUS } from "../../model/view-state.constants";
-import { isKindLoading, isKindReady, type CurrentTasksState } from "../../model/view-state";
+import { isKindReady, taskReadStatus, type CurrentTasksState } from "../../model/view-state";
+import type { TaskPeriod } from "../../model/types";
+import { HISTORY_SCREEN, STATISTICS_SCREEN, type Subpage } from "../current-tasks-view.constants";
 
 type CreateFocus = { control: HTMLButtonElement; taskPath?: string };
 type TaskControlFocus = { control: HTMLButtonElement; panel: Element | null };
@@ -55,6 +57,7 @@ export function CurrentTasks({
   title, state, preferences: { get, subscribe, setCompletedVisible, setProjectsCollapsed }, scrollContainer, onChangePeriod,
   onOpenNote, onOpenSource, onSetCompleted, onMoveTask, onReorderTask, onCreateTask, onRenameTask, onTransferTask, onArchiveTask,
   onCopyTaskPath, onDuplicateTask, onDisbandToday, onMoveToHistory, isStatisticsOpen, statisticsReturnScroll, onOpenStatistics,
+  isHistoryOpen, historyReturnScroll, historyPeriod, historyPosition, onOpenHistory, onBackFromHistory, onChangeHistoryPeriod, onOpenHistoryNote,
 }: {
   title: string;
   state: CurrentTasksState;
@@ -63,6 +66,14 @@ export function CurrentTasks({
   isStatisticsOpen: boolean;
   statisticsReturnScroll?: number;
   onOpenStatistics: () => void;
+  isHistoryOpen: boolean;
+  historyReturnScroll?: number;
+  historyPeriod?: TaskPeriod;
+  historyPosition?: HistoryPosition;
+  onOpenHistory: () => void;
+  onBackFromHistory: () => void;
+  onChangeHistoryPeriod: ChangePeriod;
+  onOpenHistoryNote: OpenHistoryNote;
   onOpenNote: OpenNote;
   onOpenSource: () => Promise<void>;
   onChangePeriod?: ChangePeriod;
@@ -91,10 +102,12 @@ export function CurrentTasks({
   const taskActionFocus = useRef<TaskActionFocus | null>(null);
   const [transferSelection, setTransferSelection] = useState<TransferSelection>();
   const [lastTransfer, setLastTransfer] = useState<TransferReceipt>();
-  const wasStatisticsOpen = useRef(false);
+  const previousSubpage = useRef<Subpage>(undefined);
   const statisticsButton = useRef<HTMLButtonElement>(null);
   const statisticsHeading = useRef<HTMLHeadingElement>(null);
   const statisticsId = useId();
+  const historyButton = useRef<HTMLButtonElement>(null);
+  const historyId = useId();
   const transferFocus = useRef<TaskActionFocus | null>(null);
   const screen = useRef<HTMLElement>(null);
   const pageHeading = useRef<HTMLHeadingElement>(null);
@@ -102,19 +115,22 @@ export function CurrentTasks({
   const isReady = isKindReady(state);
   const sourcePath = isReady ? state.document.sourcePath : undefined;
   const sourceNote = { title, link: sourcePath, notePath: sourcePath };
-  const hiddenListScrollTop = isStatisticsOpen ? statisticsReturnScroll : undefined;
+  const isListHidden = isHistoryOpen || isStatisticsOpen;
+  const hiddenListScrollTop = isHistoryOpen ? historyReturnScroll : isStatisticsOpen ? statisticsReturnScroll : undefined;
   useLayoutEffect(() => {
-    const isReturningToList = wasStatisticsOpen.current && !isStatisticsOpen;
-    wasStatisticsOpen.current = isStatisticsOpen;
+    const previous = previousSubpage.current;
+    previousSubpage.current = isHistoryOpen ? HISTORY_SCREEN : isStatisticsOpen ? STATISTICS_SCREEN : undefined;
     if (isStatisticsOpen) {
       scrollContainer.scrollTop = SCROLL_TOP;
       focusTaskElement(statisticsHeading.current, FOCUS_WITHOUT_SCROLL);
-    } else if (isReturningToList) {
-      if (statisticsReturnScroll !== undefined) scrollContainer.scrollTop = statisticsReturnScroll;
-      if (!focusTaskControl(statisticsButton.current, FOCUS_WITHOUT_SCROLL))
+    } else if (!isHistoryOpen && previous) {
+      const scrollTop = previous === HISTORY_SCREEN ? historyReturnScroll : statisticsReturnScroll;
+      const trigger = previous === HISTORY_SCREEN ? historyButton.current : statisticsButton.current;
+      if (scrollTop !== undefined) scrollContainer.scrollTop = scrollTop;
+      if (!focusTaskControl(trigger, FOCUS_WITHOUT_SCROLL))
         focusTaskElement(pageHeading.current, FOCUS_WITHOUT_SCROLL);
     }
-  }, [isStatisticsOpen, scrollContainer, statisticsReturnScroll]);
+  }, [isHistoryOpen, isStatisticsOpen, scrollContainer, statisticsReturnScroll, historyReturnScroll]);
   const requestCreateTask: RequestCreateTask | undefined = onCreateTask
     ? (project, control) => {
       createFocus.current = { control };
@@ -285,19 +301,20 @@ export function CurrentTasks({
           onOpenStatistics={onOpenStatistics}
           statisticsId={statisticsId}
           statisticsButton={statisticsButton}
+          onOpenHistory={onOpenHistory}
+          historyId={historyId}
+          historyButton={historyButton}
         />
       );
     }
 
-    const { role, message } = isKindLoading(state)
-      ? LOADING_STATUS
-      : { role: ALERT_ROLE, message: state.message };
+    const { role, message } = taskReadStatus(state);
     return <p className="pfa-view-message" role={role}>{message}</p>;
   }
 
   return (
     <section className="pfa-current-tasks" ref={screen}>
-      <div hidden={isStatisticsOpen}>
+      <div hidden={isListHidden}>
         <header className="pfa-page-heading">
           <h2 ref={pageHeading} tabIndex={OMIT_FROM_TAB_ORDER}>
             <NoteLink note={sourceNote} onOpenNote={onOpenSource} />
@@ -309,9 +326,20 @@ export function CurrentTasks({
           heading={pageHeading}
           page={screen}
           panels={panels}
-          isListVisible={isReady && !isStatisticsOpen}
+          isListVisible={isReady && !isListHidden}
           hiddenListScrollTop={hiddenListScrollTop}
         />
+      </div>
+      <div id={historyId} hidden={!isHistoryOpen}>
+        {isHistoryOpen && <TaskHistory
+          state={state}
+          period={historyPeriod}
+          position={historyPosition}
+          scrollContainer={scrollContainer}
+          onChangePeriod={onChangeHistoryPeriod}
+          onOpenNote={onOpenHistoryNote}
+          onBack={onBackFromHistory}
+        />}
       </div>
       <div id={statisticsId} hidden={!isStatisticsOpen}>
         {isStatisticsOpen && (

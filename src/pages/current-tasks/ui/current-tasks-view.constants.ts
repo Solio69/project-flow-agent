@@ -1,11 +1,15 @@
 import { CURRENT_TASKS_FILENAME } from "../model/current-tasks.constants";
 
 export const STATISTICS_SCREEN = "statistics";
-export const RESTORING_STATISTICS_SCREEN = "restoring-statistics";
+export const HISTORY_SCREEN = "history";
+export type Subpage = typeof STATISTICS_SCREEN | typeof HISTORY_SCREEN;
+export const PREVIOUS_HISTORY_ENTRY = -1;
 
 export const ERROR_COPY = {
   statisticsNavigationFailed: "Не удалось переключить экран статистики.",
   statisticsNavigationLog: "Project Flow Agent: переход между текущими задачами и статистикой",
+  historyNavigationFailed: "Не удалось переключить экран истории.",
+  historyNavigationLog: "Project Flow Agent: переход между текущими задачами и историей",
   copyPathLog: "Project Flow Agent: копирование пути к заметке",
   duplicateLog: "Project Flow Agent: дублирование задачи",
   periodLog: "Project Flow Agent: изменение дат периода",

@@ -7,6 +7,7 @@ import type { TaskPeriod } from "../../model/types";
 import type { SetCompletedVisible } from "../../model/view-preferences";
 import { HISTORY_COPY, HISTORY_ICON, type RequestTaskHistory } from "../../model/task-history";
 import { PeriodControl } from "../PeriodControl";
+import { TASK_HISTORY_PAGE_COPY, TASK_HISTORY_PAGE_ICONS } from "../TaskHistory";
 import { COPY, ICONS } from "./constants";
 
 const { showCompletedLabel, hideCompletedLabel, toolsLabel, collapseProjects, expandProjects, statistics } = COPY;
@@ -51,6 +52,9 @@ export function TasksToolbar({
   onRequestHistory,
   statisticsId,
   statisticsButton,
+  onOpenHistory,
+  historyId,
+  historyButton,
 }: {
   period?: TaskPeriod;
   isPeriodEditable?: boolean;
@@ -65,6 +69,9 @@ export function TasksToolbar({
   onRequestHistory?: RequestTaskHistory;
   statisticsId: string;
   statisticsButton: Ref<HTMLButtonElement>;
+  onOpenHistory: () => void;
+  historyId: string;
+  historyButton: Ref<HTMLButtonElement>;
 }) {
   const completedLabel = isCompletedVisible ? hideCompletedLabel : showCompletedLabel;
   const completedIcon = isCompletedVisible ? hideCompleted : showCompleted;
@@ -78,6 +85,7 @@ export function TasksToolbar({
     <div className="pfa-tasks-toolbar">
       <PeriodControl period={period} isPeriodEditable={isPeriodEditable} onChangePeriod={onChangePeriod} periodSource={periodSource} />
       <ActionButton label={HISTORY_COPY.bulkAction} icon={HISTORY_ICON} showLabel aria-haspopup={DIALOG_POPUP} onClick={requestHistory} />
+      <ActionButton ref={historyButton} label={TASK_HISTORY_PAGE_COPY.history} icon={TASK_HISTORY_PAGE_ICONS.history} showLabel aria-controls={historyId} onClick={onOpenHistory} />
       <div className="pfa-toolbar-tools" role={GROUP_ROLE} aria-label={toolsLabel}>
         {renderTool({
           label: completedLabel,

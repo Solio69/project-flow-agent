@@ -1,0 +1,108 @@
+.pfa-current-tasks .pfa-history-header,
+.pfa-current-tasks .pfa-history-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pfa-current-tasks .pfa-history-header {
+  flex-wrap: wrap;
+  margin-block-end: 14px;
+}
+
+.pfa-current-tasks .pfa-history-heading .pfa-control {
+  border-color: transparent;
+  color: var(--pfa-ui-accent);
+}
+
+.pfa-current-tasks .pfa-history-heading .pfa-control:hover,
+.pfa-current-tasks .pfa-history-month summary:hover {
+  background: var(--pfa-control-hover);
+}
+
+.pfa-current-tasks .pfa-history-heading .pfa-icon {
+  inline-size: 19px;
+  block-size: 19px;
+}
+
+.pfa-current-tasks .pfa-history-header .pfa-period-control { margin-inline-start: auto; }
+.pfa-current-tasks .pfa-history-header .pfa-period-picker { inset-inline: auto 0; }
+
+.pfa-current-tasks .pfa-history-month {
+  border: 1px solid var(--pfa-border);
+  border-radius: 14px;
+  background: var(--pfa-surface);
+}
+
+.pfa-current-tasks .pfa-history-month + .pfa-history-month,
+.pfa-current-tasks .pfa-history-month + .pfa-history-undated { margin-block-start: 10px; }
+
+.pfa-current-tasks .pfa-history-month summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: max(42px, var(--pfa-circle-size));
+  padding: 8px 12px;
+  border-radius: 13px;
+  background: var(--pfa-bg);
+  font-weight: 650;
+  list-style: none;
+  cursor: pointer;
+}
+
+.pfa-current-tasks .pfa-history-month summary::-webkit-details-marker { display: none; }
+
+.pfa-current-tasks .pfa-history-month[open] summary {
+  border-block-end: 1px solid var(--pfa-border);
+  border-radius: 13px 13px 0 0;
+}
+
+.pfa-current-tasks .pfa-history-month[open] summary .pfa-icon { transform: rotate(90deg); }
+.pfa-current-tasks .pfa-history-month-days { padding: 10px 12px 12px; }
+
+.pfa-current-tasks .pfa-history-count {
+  margin-inline-start: auto;
+  color: var(--pfa-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.pfa-current-tasks .pfa-history-day { display: grid; gap: 6px; min-inline-size: 0; }
+.pfa-current-tasks .pfa-history-day + .pfa-history-day { margin-block-start: 12px; }
+.pfa-current-tasks .pfa-history-undated-period + .pfa-history-undated-period { margin-block-start: 12px; }
+
+.pfa-current-tasks .pfa-history-legacy-date {
+  margin: 0;
+  color: var(--pfa-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.pfa-current-tasks .pfa-task-history :is(h3, h4) {
+  margin-block: 0 6px;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.pfa-current-tasks .pfa-history-rows,
+.pfa-current-tasks .pfa-history-empty {
+  margin: 0;
+  border: 1px solid var(--pfa-border);
+  border-radius: 12px;
+  background: var(--pfa-task-surface);
+}
+
+.pfa-current-tasks .pfa-history-rows { padding: 0; list-style: none; }
+
+.pfa-current-tasks .pfa-history-task {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-inline-size: 0;
+  padding: 9px 12px;
+  overflow-wrap: anywhere;
+}
+
+.pfa-current-tasks .pfa-history-task + .pfa-history-task { border-block-start: 1px solid var(--pfa-border); }
+.pfa-current-tasks .pfa-history-project { color: var(--pfa-muted); font-weight: 600; }
+.pfa-current-tasks .pfa-history-empty { padding: 16px 12px; color: var(--pfa-muted); text-align: center; }

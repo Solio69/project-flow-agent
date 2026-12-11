@@ -12,7 +12,7 @@ import {
   TRUE_STRING,
 } from "../../../../shared/lib/dom";
 import { PLUS_ICON, ActionButton, Icon } from "../../../../shared/ui";
-import { LABEL_SEPARATOR } from "../../../../shared/lib";
+import { LABEL_SEPARATOR, SPACE } from "../../../../shared/lib";
 import type { RequestCreateTask, RequestDuplicateTask } from "../dialogs/CreateTaskDialog";
 import { NoteLink, type OpenNote } from "../NoteLink";
 import { ProjectIcon } from "../ProjectIcon";
@@ -48,6 +48,7 @@ import {
   QUOTED_TITLE_SUFFIX,
 } from "./constants";
 import { useTaskReorder } from "./use-task-reorder";
+import { taskCountText } from "../task-count";
 
 const {
   emptyToday,
@@ -334,6 +335,7 @@ export function TaskPanel({
         {!isToday && renderProjectLead()}
         <h3 tabIndex={OMIT_FROM_TAB_ORDER}>
           <NoteLink note={group} onOpenNote={onOpenNote} />
+          {isToday && <>{SPACE}<span className="pfa-today-count" aria-live="polite">{taskCountText(group.tasks.length)}</span></>}
           {!isToday && <CopyNotePathButton label={copyLabel} note={group} onCopyPath={onCopyTaskPath} />}
         </h3>
         {isToday ? renderTodayControls() : renderProjectControls()}

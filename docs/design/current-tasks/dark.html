@@ -80,6 +80,12 @@
     <symbol id="pfa-icon-folder-input" viewBox="0 0 24 24">
       <path d="M2 9V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-1"/><path d="M2 13h10"/><path d="m9 16 3-3-3-3"/>
     </symbol>
+    <symbol id="pfa-icon-history" viewBox="0 0 24 24">
+      <path d="M3 12a9 9 0 1 1 9 9 9 9 0 0 1-6.7-3"/><path d="M3 12V6m0 6h6m3-4v4l3 2"/>
+    </symbol>
+    <symbol id="pfa-icon-arrow-left" viewBox="0 0 24 24">
+      <path d="m12 19-7-7 7-7m-7 7h14"/>
+    </symbol>
     <symbol id="pfa-icon-inbox" viewBox="0 0 24 24">
       <polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>
     </symbol>
@@ -126,6 +132,9 @@
           <span class="pfa-icon" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#pfa-icon-archive"/></svg></span>
           Перенести выполненные в историю
         </button>
+        <button type="button" class="pfa-button cursor-interaction" data-action="open-history" aria-controls="pfa-history-view">
+          <span class="pfa-icon" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#pfa-icon-history"/></svg></span> История
+        </button>
         <div class="pfa-toolbar-tools" role="group" aria-label="Действия с экраном">
           <button type="button" class="pfa-tool-button cursor-interaction" data-action="toggle-completed" aria-label="Скрыть выполненные" data-tooltip="Скрыть выполненные"></button>
           <button type="button" class="pfa-tool-button cursor-interaction" data-action="fold-projects" aria-label="Свернуть все проекты" data-tooltip="Свернуть все проекты"></button>
@@ -171,6 +180,15 @@
       </section>
     </div>
     <p class="pfa-stats-card pfa-stats-empty" data-statistics-empty hidden></p>
+  </section>
+  <section id="pfa-history-view" class="pfa-task-history" aria-labelledby="pfa-history-heading" hidden>
+    <header class="pfa-history-header" data-history-header>
+      <div class="pfa-history-heading">
+        <button type="button" class="pfa-button pfa-circle cursor-interaction" data-action="back-from-history" aria-label="Назад к текущим задачам"><span class="pfa-icon" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#pfa-icon-arrow-left"/></svg></span></button>
+        <h1 id="pfa-history-heading" tabindex="-1">История</h1>
+      </div>
+    </header>
+    <div data-history-records></div>
   </section>
   <dialog class="pfa-dialog" aria-labelledby="pfa-dialog-title">
     <form novalidate>
@@ -969,6 +987,110 @@
     #pfa-current-demo .pfa-row { flex-wrap: wrap; }
     #pfa-current-demo .pfa-row-actions { flex-basis: 100%; justify-content: flex-end; }
   }
+#pfa-current-demo .pfa-history-header,
+#pfa-current-demo .pfa-history-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#pfa-current-demo .pfa-history-header {
+  flex-wrap: wrap;
+  margin-block-end: 14px;
+}
+
+#pfa-current-demo .pfa-history-heading .pfa-button {
+  border-color: transparent;
+  color: var(--pfa-ui-accent);
+}
+
+#pfa-current-demo .pfa-history-heading .pfa-button:hover,
+#pfa-current-demo .pfa-history-month summary:hover {
+  background: var(--pfa-control-hover);
+}
+
+#pfa-current-demo .pfa-history-heading .pfa-icon {
+  inline-size: 19px;
+  block-size: 19px;
+}
+
+#pfa-current-demo .pfa-history-header .pfa-period-control { margin-inline-start: auto; }
+#pfa-current-demo .pfa-history-header .pfa-period-picker { inset-inline: auto 0; }
+
+#pfa-current-demo .pfa-history-month {
+  border: 1px solid var(--pfa-border);
+  border-radius: 14px;
+  background: var(--pfa-surface);
+}
+
+#pfa-current-demo .pfa-history-month + .pfa-history-month,
+#pfa-current-demo .pfa-history-month + .pfa-history-undated { margin-block-start: 10px; }
+
+#pfa-current-demo .pfa-history-month summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: max(42px, var(--pfa-circle-size));
+  padding: 8px 12px;
+  border-radius: 13px;
+  background: var(--pfa-bg);
+  font-weight: 650;
+  list-style: none;
+  cursor: pointer;
+}
+
+#pfa-current-demo .pfa-history-month summary::-webkit-details-marker { display: none; }
+
+#pfa-current-demo .pfa-history-month[open] summary {
+  border-block-end: 1px solid var(--pfa-border);
+  border-radius: 13px 13px 0 0;
+}
+
+#pfa-current-demo .pfa-history-month[open] summary .pfa-icon { transform: rotate(90deg); }
+#pfa-current-demo .pfa-history-month-days { padding: 10px 12px 12px; }
+
+#pfa-current-demo .pfa-history-count {
+  margin-inline-start: auto;
+  color: var(--pfa-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+#pfa-current-demo .pfa-history-day { display: grid; gap: 6px; min-inline-size: 0; }
+#pfa-current-demo .pfa-history-day + .pfa-history-day { margin-block-start: 12px; }
+
+#pfa-current-demo .pfa-task-history :is(h2, h3) {
+  margin-block: 0 6px;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+#pfa-current-demo .pfa-history-rows,
+#pfa-current-demo .pfa-history-empty {
+  margin: 0;
+  border: 1px solid var(--pfa-border);
+  border-radius: 12px;
+  background: var(--pfa-task-surface);
+}
+
+#pfa-current-demo .pfa-history-rows { padding: 0; list-style: none; }
+
+#pfa-current-demo .pfa-history-task {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-inline-size: 0;
+  padding: 9px 12px;
+  overflow-wrap: anywhere;
+}
+
+#pfa-current-demo .pfa-history-task + .pfa-history-task { border-block-start: 1px solid var(--pfa-border); }
+#pfa-current-demo .pfa-history-project { color: var(--pfa-muted); font-weight: 600; }
+#pfa-current-demo .pfa-history-empty { padding: 16px 12px; color: var(--pfa-muted); text-align: center; }
+#pfa-current-demo .pfa-history-undated-period + .pfa-history-undated-period { margin-block-start: 12px; }
+#pfa-current-demo .pfa-history-legacy-date { margin: 0; color: var(--pfa-muted); font-size: 13px; font-weight: 500; }
+#pfa-current-demo .pfa-history-header h1 { margin: 0; }
+#pfa-current-demo .pfa-today-count { white-space: nowrap; }
 </style>
 
 <script>
@@ -993,6 +1115,7 @@
   const SCROLL_EVENT = "scroll";
   const HISTORY_NAVIGATION_EVENT = "popstate";
   const STATISTICS_HISTORY_STATE = { screen: "pfa-statistics" };
+  const TASK_HISTORY_STATE = { screen: "pfa-history" };
   const UNUSED_HISTORY_TITLE = "";
   const MANUAL_SCROLL_RESTORATION = "manual";
   const SCROLL_BEHAVIOR = { instant: "instant", smooth: "smooth" };
@@ -1017,9 +1140,14 @@
   const taskListView = root.querySelector("#pfa-task-list-view");
   const statisticsView = root.querySelector("#pfa-statistics-view");
   const statisticsHeading = statisticsView.querySelector("#pfa-statistics-heading");
+  const historyView = root.querySelector("#pfa-history-view");
+  const historyHeading = historyView.querySelector("#pfa-history-heading");
+  const historyHeader = historyView.querySelector("[data-history-header]");
+  const historyRecords = historyView.querySelector("[data-history-records]");
   const bottomRail = root.querySelector(".pfa-bottom-rail");
   const buttonForAction = action => root.querySelector(`button[data-action="${action}"]`);
   const periodControl = root.querySelector("[data-period-control]");
+  const listToolbar = periodControl.parentElement;
   const periodTrigger = periodControl.querySelector("[data-action='period']");
   const periodClear = periodControl.querySelector("[data-action='clear-period']");
   const periodPicker = periodControl.querySelector("#pfa-period-picker");
@@ -1046,6 +1174,16 @@
     { id: "agent", name: "Project Flow Agent", emoji: "🧭" },
     { id: "act", name: "ACT практики бот", emoji: "🪷" }
   ];
+  const taskPlurals = new Intl.PluralRules("ru-RU");
+  const taskCountForms = { one: "задача", few: "задачи", many: "задач", other: "задач" };
+  const sampleHistory = [
+    { project: "agent", title: "Сверить экран истории", date: "2026-12-13" },
+    { project: "blog", title: "Подготовить графику", date: "2026-12-10" },
+    { project: "act", title: "Проверить выдачу карт", date: "2026-12-07" },
+    { project: "agent", title: "Уточнить состав панели", date: "2026-11-29" },
+    { project: "blog", title: "Разобрать идеи", period: "Неделя 31.08–06.09", legacyDate: "2026-09-06" }
+  ];
+  let historyPeriod = { start: "2026-12-07", end: "2026-12-13" };
   const initial = {
     version: 1,
     start: "2026-11-23", end: "2026-11-29", nextId: 9,
@@ -1102,8 +1240,7 @@
   const longDate = new Intl.DateTimeFormat("ru-RU", { dateStyle: "full", timeZone: "UTC" });
   const monthName = new Intl.DateTimeFormat("ru-RU", { month: "long", timeZone: "UTC" });
   const dayOffsets = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
-  const numberOfTasks = count => new Intl.PluralRules("ru").select(count) === "one"
-    ? `${count} задача` : `${count} ${new Intl.PluralRules("ru").select(count) === "few" ? "задачи" : "задач"}`;
+  const numberOfTasks = count => `${count} ${taskCountForms[taskPlurals.select(count)]}`;
 
   function save() {
     window.openai?.setWidgetState?.({ privateContent: state })?.catch(() => {});
@@ -1234,12 +1371,10 @@
   function render() {
     closeMenu();
     syncToolbar();
-    periodTrigger.querySelector("[data-period]").textContent = periodText(state.start, state.end, true);
-    periodTrigger.setAttribute(ACCESSIBLE_LABEL, periodText());
-    periodClear.hidden = !state.start || !state.end;
+    syncPeriod();
     lists.innerHTML = `<section class="pfa-panel pfa-today" aria-labelledby="pfa-today-heading">
       <header class="pfa-panel-head">
-        <h2 id="pfa-today-heading">Сегодня</h2>
+        <h2 id="pfa-today-heading">Сегодня <span class="pfa-today-count" aria-live="polite">${numberOfTasks(state.lists.today.length)}</span></h2>
         <button type="button" class="pfa-button pfa-circle pfa-disband-today cursor-interaction"
           data-action="disband-today" aria-label="Расформировать «Сегодня»" data-tooltip="Расформировать «Сегодня»"
           aria-haspopup="dialog" aria-disabled="${state.lists.today.length === 0}">
@@ -1316,20 +1451,90 @@
 
   let taskListScroll = TOP_SCROLL_OFFSET;
 
-  function showStatistics(isOpen) {
-    const isStatisticsVisible = !statisticsView.hidden;
-    if (isOpen === isStatisticsVisible) return;
-    if (isOpen) {
-      taskListScroll = window.scrollY;
-      renderStatistics();
+  function syncPeriod() {
+    const { start, end } = historyView.hidden ? state : historyPeriod;
+    periodTrigger.querySelector("[data-period]").textContent = periodText(start, end, true);
+    periodTrigger.setAttribute(ACCESSIBLE_LABEL, periodText(start, end));
+    periodClear.hidden = !start || !end;
+  }
+
+  function groupHistory(records, key) {
+    const groups = new Map();
+    for (const record of records) {
+      const group = key(record);
+      if (!groups.has(group)) groups.set(group, []);
+      groups.get(group).push(record);
     }
-    taskListView.hidden = isOpen;
-    statisticsView.hidden = !isOpen;
-    root.setAttribute("aria-labelledby", isOpen ? statisticsHeading.id : heading.id);
-    const focus = isOpen ? statisticsHeading : buttonForAction("open-statistics");
+    return [...groups];
+  }
+
+  function historyRows(records) {
+    return `<ul class="pfa-history-rows" role="list">${records.map(record => {
+      const project = projectFor(record.project);
+      return `<li class="pfa-history-task">${projectEmoji(project)}<span><span class="pfa-history-project">${html(project.name)}: </span>${html(record.title)}</span></li>`;
+    }).join("")}</ul>`;
+  }
+
+  function historyDays(records, tag, showYear = false) {
+    return groupHistory(records, ({ date }) => date).map(([date, days]) =>
+      `<section class="pfa-history-day"><${tag}><time datetime="${date}">${(showYear ? longDate : shortDate).format(calendarDate(date))}</time></${tag}>${historyRows(days)}</section>`).join("");
+  }
+
+  function historyLegacyPeriods(groups) {
+    return groups.map(([period, items]) => {
+      const days = groupHistory(items, ({ legacyDate }) => legacyDate);
+      return `<div class="pfa-history-undated-period">${period ? `<h3>${html(period)}</h3>` : ""}
+        ${days.map(([day, tasks]) => `<div class="pfa-history-day">${day ? `<h4 class="pfa-history-legacy-date">${html(day)}</h4>` : ""}
+          ${historyRows(tasks)}</div>`).join("")}</div>`;
+    }).join("");
+  }
+
+  function renderHistory() {
+    const saved = state.history.map(id => state.tasks[id]).filter(Boolean).map(task => ({ ...task, date: task.completedAt }));
+    const records = [...sampleHistory, ...saved];
+    const dated = records.filter(({ date }) => date).sort((first, second) => second.date.localeCompare(first.date));
+    const { start, end } = historyPeriod;
+    if (start && end) {
+      const matches = dated.filter(({ date }) => start <= date && date <= end);
+      historyRecords.innerHTML = matches.length ? historyDays(matches, "h2", start.slice(0, 4) !== end.slice(0, 4))
+        : '<p class="pfa-history-empty">За этот период выполненных задач в истории нет</p>';
+      return;
+    }
+    const months = groupHistory(dated, ({ date }) => date.slice(0, 7)).map(([month, items], index) => {
+      const label = monthName.format(calendarDate(`${month}-01`));
+      const title = `${label.charAt(0).toUpperCase()}${label.slice(1)} ${month.slice(0, 4)}`;
+      return `<details class="pfa-history-month"${index === 0 ? " open" : ""}>
+        <summary>${icon("chevron-right")}<span>${title}</span><span class="pfa-history-count">${numberOfTasks(items.length)}</span></summary>
+        <div class="pfa-history-month-days">${historyDays(items, "h3")}</div></details>`;
+    });
+    const undated = groupHistory(records.filter(({ date }) => !date), ({ period }) => period);
+    historyRecords.innerHTML = months.join("") + (undated.length ? `<section class="pfa-history-undated"><h2>Без даты выполнения</h2>
+      ${historyLegacyPeriods(undated)}</section>` : "");
+  }
+
+  function showPage(page) {
+    const isStatisticsOpen = page === STATISTICS_HISTORY_STATE.screen;
+    const isHistoryOpen = page === TASK_HISTORY_STATE.screen;
+    const isSubpageOpen = isStatisticsOpen || isHistoryOpen;
+    const wasHistoryOpen = !historyView.hidden;
+    if (isStatisticsOpen === !statisticsView.hidden && isHistoryOpen === wasHistoryOpen) return;
+    if (!taskListView.hidden) taskListScroll = window.scrollY;
+    closePeriodPicker();
+    taskListView.hidden = isSubpageOpen;
+    historyView.hidden = !isHistoryOpen;
+    statisticsView.hidden = !isStatisticsOpen;
+    if (isHistoryOpen) {
+      historyHeader.append(periodControl);
+      renderHistory();
+    } else listToolbar.prepend(periodControl);
+    syncPeriod();
+    if (isStatisticsOpen) renderStatistics();
+    const activeHeading = isHistoryOpen ? historyHeading : isStatisticsOpen ? statisticsHeading : heading;
+    root.setAttribute("aria-labelledby", activeHeading.id);
+    const focus = isSubpageOpen ? activeHeading : buttonForAction(wasHistoryOpen ? "open-history" : "open-statistics");
     focus.focus(FOCUS_WITHOUT_SCROLL);
-    const scrollTop = isOpen ? TOP_SCROLL_OFFSET : taskListScroll;
-    bottomRail.hidden = scrollTop <= TOP_SCROLL_OFFSET;
+    const scrollTop = isSubpageOpen ? TOP_SCROLL_OFFSET : taskListScroll;
+    bottomRail.hidden = isSubpageOpen || scrollTop <= TOP_SCROLL_OFFSET;
     window.scrollTo({ top: scrollTop, behavior: instant });
     syncBackToTop();
   }
@@ -1353,7 +1558,7 @@
   }
 
   function syncBackToTop() {
-    bottomRail.hidden = window.scrollY <= TOP_SCROLL_OFFSET;
+    bottomRail.hidden = taskListView.hidden || window.scrollY <= TOP_SCROLL_OFFSET;
   }
 
   function scrollToTop(control) {
@@ -1548,8 +1753,9 @@
       closePeriodPicker(true);
       return;
     }
-    const firstDate = state.start || todayKey();
-    periodDraft = { month: monthStart(firstDate), start: state.start, end: state.end };
+    const { start, end } = historyView.hidden ? state : historyPeriod;
+    const firstDate = start || todayKey();
+    periodDraft = { month: monthStart(firstDate), start, end };
     periodPicker.hidden = false;
     periodTrigger.setAttribute("aria-expanded", "true");
     renderCalendar(firstDate);
@@ -1581,6 +1787,14 @@
   }
 
   function savePeriod(start, end) {
+    if (!historyView.hidden) {
+      historyPeriod = { start, end };
+      closePeriodPicker();
+      syncPeriod();
+      renderHistory();
+      periodTrigger.focus(FOCUS_WITHOUT_SCROLL);
+      return;
+    }
     state.start = start;
     state.end = end;
     closePeriodPicker();
@@ -1840,8 +2054,13 @@
       case backToTop: scrollToTop(control); break;
       case "open-statistics":
         window.history.pushState(STATISTICS_HISTORY_STATE, UNUSED_HISTORY_TITLE);
-        showStatistics(true);
+        showPage(STATISTICS_HISTORY_STATE.screen);
         break;
+      case "open-history":
+        window.history.pushState(TASK_HISTORY_STATE, UNUSED_HISTORY_TITLE);
+        showPage(TASK_HISTORY_STATE.screen);
+        break;
+      case "back-from-history": window.history.back(); break;
       case "create": namedTask({ project: id, source: control }); break;
       case "archive-project": archiveProject(id, control); break;
       case "move": move(group, taskId); break;
@@ -2020,16 +2239,17 @@
       state = initialState(globals.widgetState);
       render();
       if (!statisticsView.hidden) renderStatistics();
+      if (!historyView.hidden) renderHistory();
     }
   });
 
   window.addEventListener(SCROLL_EVENT, syncBackToTop, PASSIVE_SCROLL);
   window.history.scrollRestoration = MANUAL_SCROLL_RESTORATION;
   window.addEventListener(HISTORY_NAVIGATION_EVENT, ({ state: navigationState }) => {
-    showStatistics(navigationState?.screen === STATISTICS_HISTORY_STATE.screen);
+    showPage(navigationState?.screen);
   });
   render();
-  showStatistics(window.history.state?.screen === STATISTICS_HISTORY_STATE.screen);
+  showPage(window.history.state?.screen);
   syncBackToTop();
 })();
 </script>

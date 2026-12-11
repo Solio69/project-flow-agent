@@ -99,6 +99,9 @@ export function TasksList({
   onOpenStatistics,
   statisticsId,
   statisticsButton,
+  onOpenHistory,
+  historyId,
+  historyButton,
 }: {
   document: TasksSnapshot;
   panelsRef: RefObject<HTMLDivElement | null>;
@@ -123,6 +126,9 @@ export function TasksList({
   onOpenStatistics: () => void;
   statisticsId: string;
   statisticsButton: RefObject<HTMLButtonElement | null>;
+  onOpenHistory: () => void;
+  historyId: string;
+  historyButton: RefObject<HTMLButtonElement | null>;
 }) {
   const { period, isPeriodEditable, groups, diagnostics } = document;
   const hasCompletedTasks = groups.some(({ tasks }) => tasks.some(({ completed }) => completed));
@@ -231,6 +237,9 @@ export function TasksList({
         onOpenStatistics={onOpenStatistics}
         statisticsId={statisticsId}
         statisticsButton={statisticsButton}
+        onOpenHistory={onOpenHistory}
+        historyId={historyId}
+        historyButton={historyButton}
       />
       {isDiagnosticListVisible && renderDiagnostics()}
       <div className="pfa-task-panels" ref={panelsRef}>

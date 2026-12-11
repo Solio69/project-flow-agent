@@ -106,7 +106,7 @@ export async function readCurrentTasks(
   const snapshot = { ...document, sourcePath, sourceMarkdown, groups };
   if (!includesHistory) return snapshot;
   try {
-    return { ...snapshot, historyGroups: await readHistoryGroups(app, sourcePath, groups, onRelatedPath, onMissingHistoryLink) };
+    return { ...snapshot, historyGroups: await readHistoryGroups(app, sourcePath, groups, onRelatedPath, onMissingHistoryLink, projectEmojis) };
   } catch (error) {
     console.error(HISTORY_COPY.readLog, error);
     return { ...snapshot, isHistoryUnavailable: true };

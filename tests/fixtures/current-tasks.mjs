@@ -147,7 +147,7 @@ export async function createCurrentTasksFixture({
     constructor(leaf) {
       this.app = leaf.app;
       this.leaf = leaf;
-      this.contentEl = { scrollTop: 0, ownerDocument: { defaultView: { history: { back: () => leaf.goBack() } } } };
+      this.contentEl = { scrollTop: 0, querySelector: () => null, ownerDocument: { defaultView: { history: { back: () => leaf.goBack() } } } };
     }
 
     getState() {
@@ -242,6 +242,10 @@ export async function createCurrentTasksFixture({
           await this.setViewState({ ...next, popstate: true }, next.ephemeralState);
         },
       };
+      Object.defineProperties(leaf.history, {
+        backHistory: { get: () => leaf.history.map((state) => ({ state })) },
+        go: { value: (offset) => offset < 0 ? leaf.goBack() : leaf.goForward() },
+      });
       leaves.push(leaf);
       return leaf;
     },
