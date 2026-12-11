@@ -1,5 +1,6 @@
 @import "./ui/CurrentTasks/CurrentTasks.css";
 @import "./ui/TaskStatistics/TaskStatistics.css";
+@import "./ui/TaskHistory/TaskHistory.css";
 @import "./ui/dialogs/TaskNameDialog/TaskNameDialog.css";
 @import "./ui/TasksToolbar/TasksToolbar.css";
 @import "./ui/BackToTop/BackToTop.css";
@@ -10,3 +11,4 @@
 @import "./ui/TaskActionsMenu/TaskActionsMenu.css";
 @import "./ui/dialogs/TaskTransferDialog/TaskTransferDialog.css";
 @import "./ui/dialogs/TaskArchiveDialog/TaskArchiveDialog.css";
+@import "./ui/dialogs/TaskHistoryDialog/TaskHistoryDialog.css";

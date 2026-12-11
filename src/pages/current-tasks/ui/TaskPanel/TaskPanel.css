@@ -132,3 +132,4 @@
 @media (pointer: coarse) {
   .pfa-current-tasks .pfa-disclosure { inline-size: 44px; }
 }
+.pfa-current-tasks .pfa-today-count { white-space: nowrap; }

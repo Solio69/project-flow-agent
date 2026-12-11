@@ -5,6 +5,7 @@ import { Icon } from "../../../../shared/ui";
 import { focusTaskControl } from "../task-focus";
 import { TASK_ARCHIVE_COPY, TASK_ARCHIVE_ICON } from "../../model/task-archive";
 import { DUPLICATE_TASK_COPY, DUPLICATE_TASK_ICON } from "../../model/task-duplicate";
+import { HISTORY_COPY, HISTORY_ICON } from "../../model/task-history";
 import { TASK_RENAME_COPY, TASK_RENAME_ICON } from "../../model/task-rename";
 import { TASK_TRANSFER_COPY, TASK_TRANSFER_ICON } from "../../model/task-transfer";
 import { ACTIONS_ICON, REMOVE_TASK_ACTION, VIEW_CONTENT_SELECTOR } from "./constants";
@@ -19,12 +20,14 @@ type OpenTaskAction = (control: HTMLButtonElement) => void;
 type MenuAction = { label: string; icon: IconName; open?: OpenTaskAction; hint?: string; isDialogAction?: boolean };
 type MenuPlacement = { isAbove: boolean; maxHeight: number };
 
-export function TaskActionsMenu({ label, onRename, onDuplicate, onTransfer, onArchive }: {
+export function TaskActionsMenu({ label, onRename, onDuplicate, onTransfer, onArchive, showHistory: isHistoryVisible, onHistory }: {
   label: string;
   onRename?: OpenTaskAction;
   onDuplicate?: OpenTaskAction;
   onTransfer?: OpenTaskAction;
   onArchive?: OpenTaskAction;
+  showHistory?: boolean;
+  onHistory?: OpenTaskAction;
 }) {
   const [isExpanded, setIsExpanded] = useState(false);
   const [placement, setPlacement] = useState<MenuPlacement>();
@@ -35,6 +38,7 @@ export function TaskActionsMenu({ label, onRename, onDuplicate, onTransfer, onAr
   const actions: MenuAction[] = [
     { label: rename, icon: TASK_RENAME_ICON, open: onRename, isDialogAction: true },
     { label: duplicate, icon: DUPLICATE_TASK_ICON, open: onDuplicate, isDialogAction: true },
+    ...(isHistoryVisible ? [{ label: HISTORY_COPY.action, icon: HISTORY_ICON, open: onHistory, isDialogAction: true }] : []),
     { label: transfer, icon: TASK_TRANSFER_ICON, open: onTransfer, isDialogAction: true },
     REMOVE_TASK_ACTION,
     { label: archive, icon: TASK_ARCHIVE_ICON, open: onArchive, hint: archiveHint, isDialogAction: true },

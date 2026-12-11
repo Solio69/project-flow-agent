@@ -10,8 +10,11 @@ export async function openLinkedNote(
   sourcePath: string,
   link: string,
   isNewTabForced: boolean,
+  preferExactPath = false,
 ): Promise<void> {
-  const { file, subpath } = resolveLink(app, sourcePath, link);
+  const { file: linked, path, subpath } = resolveLink(app, sourcePath, link);
+  const exact = preferExactPath && app.vault.getFileByPath(path);
+  const file = exact || linked;
   if (!file) throw new Error(missingLinkedNote);
   const isNewTabRequested = isNewTabForced || sourceLeaf.getViewState().pinned;
   await openTaskNote(app, file, isNewTabRequested ? undefined : sourceLeaf, subpath);

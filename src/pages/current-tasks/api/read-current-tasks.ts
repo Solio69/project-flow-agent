@@ -10,12 +10,20 @@ import { DIAGNOSTIC_COPY } from "./constants";
 import { emojiForProject, readProjectEmojis } from "./project-emojis";
 import { findSource } from "./source-note";
 import { readCachedTaskProperties } from "./task-note-id";
+import { HISTORY_COPY } from "../model/task-history";
+import { readHistoryGroups } from "./read-task-history";
 
 const { missingProjectNote, missingTaskNote, invalidTaskId, unknownTaskProject } = DIAGNOSTIC_COPY;
+type ReadTasksOptions = {
+  includesHistory?: boolean;
+  readProperties?: typeof readCachedTaskProperties;
+  onMissingHistoryLink?: (link: string) => void;
+};
 
 export async function readCurrentTasks(
   app: App,
   onRelatedPath: (path: string) => void,
+  { includesHistory = true, readProperties = readCachedTaskProperties, onMissingHistoryLink }: ReadTasksOptions = {},
 ): Promise<TasksSnapshot | undefined> {
   const { vault } = app;
   const source = findSource(app);
@@ -60,10 +68,10 @@ export async function readCurrentTasks(
     const linked: LinkedTask = { ...task, notePath: path };
     const isCurrentFormat = format === TASKS_FORMAT.properties;
     if (isCurrentFormat || isCompleted) {
-      const properties = await readCachedTaskProperties(vault, file);
+      const properties = await readProperties(vault, file);
       if (properties?.completedAt) linked.completedAt = properties.completedAt;
+      linked.id = properties?.id;
       if (isCurrentFormat) {
-        linked.id = properties?.id;
         if (!linked.id) diagnostics.push({ line, message: invalidTaskId });
       }
     }
@@ -95,5 +103,12 @@ export async function readCurrentTasks(
 
   const groups = await Promise.all(linkedGroups.map(linkGroupTasks));
   diagnostics.sort((first, second) => (first.line ?? 0) - (second.line ?? 0));
-  return { ...document, sourcePath, sourceMarkdown, groups };
+  const snapshot = { ...document, sourcePath, sourceMarkdown, groups };
+  if (!includesHistory) return snapshot;
+  try {
+    return { ...snapshot, historyGroups: await readHistoryGroups(app, sourcePath, groups, onRelatedPath, onMissingHistoryLink, projectEmojis) };
+  } catch (error) {
+    console.error(HISTORY_COPY.readLog, error);
+    return { ...snapshot, isHistoryUnavailable: true };
+  }
 }

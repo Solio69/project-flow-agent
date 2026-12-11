@@ -4,6 +4,7 @@ export type LinkedTask = CurrentTask & {
   notePath?: string;
   id?: string;
   completedAt?: string;
+  isCompletionRecorded?: boolean;
   project?: string;
   projectPath?: string;
   projectEmoji?: string;
@@ -14,7 +15,15 @@ export interface LinkedTaskGroup extends CurrentTaskGroup<LinkedTask> {
   projectEmoji?: string;
 }
 
+export type LinkedHistoryGroup = LinkedTaskGroup & {
+  historyMonth?: string;
+  historyDay?: string;
+  historyProject?: string;
+};
+
 export interface TasksSnapshot extends CurrentTasksDocument<LinkedTaskGroup> {
   sourcePath: string;
   sourceMarkdown: string;
+  historyGroups?: LinkedHistoryGroup[];
+  isHistoryUnavailable?: boolean;
 }

@@ -21,6 +21,7 @@ type FileMovePlan = {
   isMissingRowAllowed?: boolean;
   restoreOnFailure?: boolean;
   prepareFile?: () => Promise<() => void>;
+  isPreviousLinkCandidate?: (link: string) => boolean;
   editList: (markdown: string, task: TaskRow) => string;
   failedMessage: string;
   partialError: (taskPath: string) => TaskEditError;
@@ -73,10 +74,10 @@ function isTaskStillInOriginalGroup(
 export async function moveTaskFileAndUpdateList(
   app: App,
   snapshot: TasksSnapshot,
-  { id, notePath, link: originalLink }: EditableTask,
+  { id, notePath, link: originalLink }: Omit<EditableTask, "id"> & { id?: string },
   {
     taskPath, source, assertCurrent, isListUpdateOnly, isMissingRowAllowed = false, restoreOnFailure = false,
-    prepareFile, editList, failedMessage, partialError,
+    prepareFile, isPreviousLinkCandidate, editList, failedMessage, partialError,
   }: FileMovePlan,
 ) {
   const { sourcePath, sourceMarkdown, groups } = snapshot;
@@ -85,7 +86,7 @@ export async function moveTaskFileAndUpdateList(
   const file = vault.getFileByPath(currentPath);
   if (!file || !MARKDOWN_EXTENSION_PATTERN.test(currentPath)) throw new TaskEditError(taskChanged);
   const rows = groups.flatMap(({ tasks }) => tasks).filter(({ id: rowId, notePath: rowPath, link }) => {
-    const isKnownRow = rowId === id || rowPath === currentPath;
+    const isKnownRow = (id !== undefined && rowId === id) || rowPath === currentPath;
     const isExpectedLinkAfterMove = isListUpdateOnly && Boolean(link && isExpectedTaskLink(link, originalLink, taskPath));
     return isKnownRow || isExpectedLinkAfterMove;
   });
@@ -112,7 +113,7 @@ export async function moveTaskFileAndUpdateList(
   if (linked !== file && !isExpectedUnresolvedLink) throw new TaskEditError(taskChanged);
   if (!isListUpdateOnly && vault.getAbstractFileByPath(taskPath)) throw new TaskEditError(occupiedPath);
   const prepared = rewriteTaskLink(sourceMarkdown, row, taskPath);
-  const hasOnlyTaskLinkChanges = captureTaskLinkChanges(app, sourcePath, sourceMarkdown, new Set([file]));
+  const hasOnlyTaskLinkChanges = captureTaskLinkChanges(app, sourcePath, sourceMarkdown, new Set([file]), isPreviousLinkCandidate);
   const referenceMatchesFile = (link: string) => matchesTaskFile(app, sourcePath, link, file);
   const isAtPath = (path: string) => file.path === path && vault.getFileByPath(path) === file;
   let nextMarkdown = editList(prepared.markdown, prepared.task);

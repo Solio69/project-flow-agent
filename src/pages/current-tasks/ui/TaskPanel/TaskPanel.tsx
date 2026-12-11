@@ -12,7 +12,7 @@ import {
   TRUE_STRING,
 } from "../../../../shared/lib/dom";
 import { PLUS_ICON, ActionButton, Icon } from "../../../../shared/ui";
-import { LABEL_SEPARATOR } from "../../../../shared/lib";
+import { LABEL_SEPARATOR, SPACE } from "../../../../shared/lib";
 import type { RequestCreateTask, RequestDuplicateTask } from "../dialogs/CreateTaskDialog";
 import { NoteLink, type OpenNote } from "../NoteLink";
 import { ProjectIcon } from "../ProjectIcon";
@@ -23,6 +23,7 @@ import type { RequestTransferTask } from "../dialogs/TaskTransferDialog";
 import { Task, type TaskFromButton } from "../Task";
 import { LIST_KEY_SEPARATOR } from "../../model/current-tasks.constants";
 import type { LinkedTask, LinkedTaskGroup } from "../../model/linked-tasks";
+import type { RequestTaskHistory } from "../../model/task-history";
 import { projectAppearance } from "../project-appearance";
 import {
   partitionTasksByCompletion,
@@ -47,6 +48,7 @@ import {
   QUOTED_TITLE_SUFFIX,
 } from "./constants";
 import { useTaskReorder } from "./use-task-reorder";
+import { taskCountText } from "../task-count";
 
 const {
   emptyToday,
@@ -84,6 +86,7 @@ export function TaskPanel({
   onRequestRenameTask,
   onRequestTransferTask,
   onRequestArchiveTask,
+  onRequestHistory,
   onRequestDuplicateTask,
   onCopyTaskPath,
   onRequestDisbandToday,
@@ -103,6 +106,7 @@ export function TaskPanel({
   onRequestRenameTask?: RequestRenameTask;
   onRequestTransferTask?: RequestTransferTask;
   onRequestArchiveTask?: RequestArchiveTask;
+  onRequestHistory?: RequestTaskHistory;
   onRequestDuplicateTask?: RequestDuplicateTask;
   onCopyTaskPath?: CopyTaskPath;
   onRequestDisbandToday?: (control: HTMLButtonElement) => void;
@@ -234,6 +238,7 @@ export function TaskPanel({
         onRenameTask={renameFromButton}
         onTransferTask={transferFromButton}
         onArchiveTask={archiveFromButton}
+        onRequestHistory={onRequestHistory}
         onDuplicateTask={duplicateFromButton}
         onCopyTaskPath={onCopyTaskPath}
         onReorderByKey={reorderByKey}
@@ -330,6 +335,7 @@ export function TaskPanel({
         {!isToday && renderProjectLead()}
         <h3 tabIndex={OMIT_FROM_TAB_ORDER}>
           <NoteLink note={group} onOpenNote={onOpenNote} />
+          {isToday && <>{SPACE}<span className="pfa-today-count" aria-live="polite">{taskCountText(group.tasks.length)}</span></>}
           {!isToday && <CopyNotePathButton label={copyLabel} note={group} onCopyPath={onCopyTaskPath} />}
         </h3>
         {isToday ? renderTodayControls() : renderProjectControls()}
