@@ -1601,8 +1601,8 @@ test("галочки защищены от дубликатов, внешних 
   await fixture.activeLeaf.view.onClose();
 });
 
-async function openTasksFixture(t, markdown) {
-  const fixture = await createCurrentTasksFixture();
+async function openTasksFixture(t, markdown, options) {
+  const fixture = await createCurrentTasksFixture(options);
   const { controls, ribbonClick } = fixture;
   controls.markdown = markdown;
   await ribbonClick();
@@ -1731,31 +1731,38 @@ test("копирование пути отклоняет ссылку задач
 });
 
 test("дублирование создаёт пустой файл с новым ID в исходном проекте и списке", async (t) => {
-  const { today, todaySaved, project, projectSaved, notePath, title } = duplicateCases;
-  for (const [initial, saved] of [[today, todaySaved], [project, projectSaved]]) {
-    const { controls, createdNotes, mounts, writes } = await openTasksFixture(t, initial);
+  const { today, todaySaved, todayCopyPath, todayFromWorkPath, todayFromWork, todayFromWorkSaved, project, projectSaved, projectCopyPath, title } = duplicateCases;
+  for (const [initial, saved, taskNotePath, copyPath] of [
+    [today, todaySaved, renameTaskCase.oldPath, todayCopyPath],
+    [todayFromWork, todayFromWorkSaved, todayFromWorkPath, todayCopyPath],
+    [project, projectSaved, archiveTaskCase.taskPath, projectCopyPath],
+  ]) {
+    const { controls, createdNotes, mounts, writes, note, renames, activeLeaf } = await openTasksFixture(t, initial, { taskNotePath });
     controls.taskMarkdown = renameTaskCase.body;
     const { onDuplicateTask, state: { document: { groups } } } = mounts.at(-1).element.props;
-    const original = groups.flatMap(({ tasks }) => tasks).find(({ notePath }) => notePath === renameTaskCase.oldPath);
+    const original = groups.flatMap(({ tasks }) => tasks).find(({ notePath }) => notePath === taskNotePath);
     const result = await onDuplicateTask({ task: original, title });
-    assert.equal(result?.taskPath, notePath);
-    assert.deepEqual([...createdNotes.keys()], [notePath]);
-    const { markdown } = createdNotes.get(notePath);
+    assert.equal(result?.taskPath, copyPath, result?.message);
+    assert.deepEqual([...createdNotes.keys()], [copyPath]);
+    const { markdown } = createdNotes.get(copyPath);
     assert.match(markdown, /^---\nid: tsk_[a-f\d]{32}\n---\n$/u);
     assert.ok(!markdown.includes(original.id));
-    assert.equal(controls.taskMarkdown, renameTaskCase.body);
+    assert.equal(note.path, taskNotePath);
+    assert.equal(await activeLeaf.app.vault.read(note), renameTaskCase.body);
+    assert.deepEqual(renames, []);
     assert.deepEqual(writes, [saved]);
   }
 });
 
 test("дублирование отклоняет занятое имя и повторяет запись уже созданной копии", async (t) => {
-  const { today, title, notePath, todaySaved, occupiedMessage } = duplicateCases;
+  const { today, title, todayCopyPath: notePath, todaySaved, occupiedMessage } = duplicateCases;
   const { mounts, controls, createdNotes, writes } = await openTasksFixture(t, today);
   const duplicate = (draft = title) => {
     const { onDuplicateTask, state: { document: { groups } } } = mounts.at(-1).element.props;
     return onDuplicateTask({ task: groups[0].tasks[0], title: draft });
   };
-  assert.match((await duplicate(mounts.at(-1).element.props.state.document.groups[0].tasks[0].title))?.message, occupiedMessage);
+  const [original] = mounts.at(-1).element.props.state.document.groups[0].tasks;
+  assert.match((await duplicate(original.title))?.message, occupiedMessage);
   controls.unindexedPaths = [notePath];
   assert.match((await duplicate())?.message, occupiedMessage);
   assert.equal(createdNotes.size, 0);
@@ -1763,11 +1770,118 @@ test("дублирование отклоняет занятое имя и по�
   controls.beforeProcess = () => appendExternalListEdit(controls);
   assert.equal((await duplicate())?.ok, false);
   assert.deepEqual([...createdNotes.keys()], [notePath]);
+  const copy = createdNotes.get(notePath);
   assert.deepEqual(writes, []);
   controls.beforeProcess = undefined;
   assert.equal((await duplicate())?.taskPath, notePath);
-  assert.deepEqual([...createdNotes.keys()], [notePath]);
+  assert.equal(createdNotes.get(notePath), copy);
   assert.deepEqual(writes, [`${todaySaved}${externalListEdit}`]);
+});
+
+test("повтор дублирования отклоняет другую одноимённую задачу и сохраняет квитанцию", async (t) => {
+  const { today, todayWithConflict, todaySaved, todayCopyPath, projectCopyPath, title, occupiedMessage } = duplicateCases;
+  const { activeLeaf, controls, createdNotes, emitModify, mounts, writes } = await openTasksFixture(t, today);
+  const { app: { vault } } = activeLeaf;
+  const duplicate = () => {
+    const { onDuplicateTask, state: { document: { groups } } } = mounts.at(-1).element.props;
+    return onDuplicateTask({ task: groups[0].tasks[0], title });
+  };
+  controls.beforeProcess = () => { throw new Error(taskFileMove.writeFailure); };
+  const first = await duplicate();
+  assert.equal(first.ok, false);
+  assert.equal(first.pending?.path, todayCopyPath);
+  const copy = createdNotes.get(todayCopyPath);
+  const { markdown: copyMarkdown } = copy;
+  controls.beforeProcess = undefined;
+
+  const conflictingNote = await vault.create(projectCopyPath, differentTaskNoteMarkdown);
+  controls.markdown = todayWithConflict;
+  await emitModify();
+  const blocked = await duplicate();
+  assert.equal(blocked.ok, false);
+  assert.match(blocked.message, occupiedMessage);
+  assert.deepEqual(blocked.pending, first.pending);
+  assert.equal(controls.markdown, todayWithConflict);
+  assert.equal(await vault.read(conflictingNote), differentTaskNoteMarkdown);
+  assert.equal(createdNotes.get(todayCopyPath), copy);
+  assert.deepEqual(writes, []);
+
+  await vault.process(conflictingNote, () => copyMarkdown);
+  await emitModify(conflictingNote);
+  const sameId = await duplicate();
+  assert.equal(sameId.ok, false);
+  assert.match(sameId.message, occupiedMessage);
+  assert.deepEqual(sameId.pending, first.pending);
+  assert.equal(controls.markdown, todayWithConflict);
+  assert.deepEqual(writes, []);
+
+  controls.markdown = today;
+  await emitModify();
+  const repeated = await duplicate();
+  assert.equal(repeated.taskPath, todayCopyPath);
+  assert.equal(createdNotes.get(todayCopyPath), copy);
+  assert.equal(await vault.read(copy.file), copyMarkdown);
+  assert.deepEqual(writes, [todaySaved]);
+});
+
+test("повтор дублирования оставляет уже записанную строку собственной копии", async (t) => {
+  const { today, todaySaved, todayCopyPath, title } = duplicateCases;
+  const { controls, createdNotes, emitModify, mounts, writes } = await openTasksFixture(t, today);
+  const duplicate = () => {
+    const { onDuplicateTask, state: { document: { groups } } } = mounts.at(-1).element.props;
+    return onDuplicateTask({ task: groups[0].tasks[0], title });
+  };
+  controls.beforeProcess = () => { throw new Error(taskFileMove.writeFailure); };
+  const first = await duplicate();
+  assert.equal(first.pending?.path, todayCopyPath);
+  const copy = createdNotes.get(todayCopyPath);
+  controls.beforeProcess = undefined;
+  controls.markdown = todaySaved;
+  await emitModify();
+
+  const result = await duplicate();
+  assert.equal(result.taskPath, todayCopyPath, result.message);
+  assert.equal(createdNotes.get(todayCopyPath), copy);
+  assert.equal(controls.markdown, todaySaved);
+  assert.deepEqual(writes, []);
+});
+
+test("дублирование проверяет файловую коллизию только в папке назначения", async (t) => {
+  const { today, project, todayCopyPath, projectCopyPath, title, occupiedMessage } = duplicateCases;
+  for (const [markdown, taskNotePath, copyPath, otherPath] of [
+    [today, renameTaskCase.oldPath, todayCopyPath, projectCopyPath],
+    [project, archiveTaskCase.taskPath, projectCopyPath, todayCopyPath],
+  ]) {
+    const { mounts, createdNotes, controls } = await openTasksFixture(t, markdown, { taskNotePath });
+    const { onDuplicateTask, state: { document: { groups } } } = mounts.at(-1).element.props;
+    const task = groups.flatMap(({tasks}) => tasks).find(({notePath}) => notePath === taskNotePath);
+    const duplicate = () => onDuplicateTask({ task, title });
+    controls.unindexedPaths = [copyPath];
+    assert.match((await duplicate()).message, occupiedMessage);
+    assert.equal(createdNotes.size, 0);
+    controls.unindexedPaths = [otherPath];
+    const result = await duplicate();
+    assert.equal(result.taskPath, copyPath, result.message);
+    assert.deepEqual([...createdNotes.keys()], [copyPath]);
+  }
+});
+
+test("дублирование сохраняет список, если папка work отсутствует или карточка принадлежит другому проекту", async (t) => {
+  const { today, wrongProject, title } = duplicateCases;
+  for (const [markdown, message] of [
+    [today, taskFileMove.missingFolder],
+    [wrongProject, /карточку проекта/u],
+  ]) {
+    const { controls, mounts, createdNotes, writes } = await openTasksFixture(t, markdown);
+    if (markdown === today) controls.workAvailable = false;
+    const { onDuplicateTask, state: { document: { groups } } } = mounts.at(-1).element.props;
+    const task = groups.flatMap(({ tasks }) => tasks).find(({ notePath }) => notePath === renameTaskCase.oldPath);
+    const result = await onDuplicateTask({ task, title });
+    assert.equal(result.ok, false);
+    assert.match(result.message, message);
+    assert.equal(createdNotes.size, 0);
+    assert.deepEqual(writes, []);
+  }
 });
 
 test("дублирование отменяет запись, если исходная ссылка перестала вести к выбранной заметке", async (t) => {
@@ -1794,7 +1908,7 @@ test("дублирование отменяет создание после из
 });
 
 test("дублирование прекращает запись после смены ID и повторно использует файл", async (t) => {
-  const { today, todaySaved, notePath, title } = duplicateCases;
+  const { today, todaySaved, todayCopyPath: notePath, title } = duplicateCases;
   const { controls, emitModify, mounts, note, createdNotes, writes } = await openTasksFixture(t, today);
   const duplicate = () => {
     const { onDuplicateTask, state: { document: { groups } } } = mounts.at(-1).element.props;
@@ -1820,7 +1934,7 @@ test("дублирование прекращает запись после см
 });
 
 test("дублирование не создаёт файл после изменения списка во время проверки имени", async (t) => {
-  const { today, notePath, title } = duplicateCases;
+  const { today, todayCopyPath: notePath, title } = duplicateCases;
   const { controls, mounts, createdNotes, writes } = await openTasksFixture(t, today);
   const { onDuplicateTask, state: { document: { groups } } } = mounts.at(-1).element.props;
   controls.beforeCheckPath = (path) => {

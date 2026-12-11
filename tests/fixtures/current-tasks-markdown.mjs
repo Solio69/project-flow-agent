@@ -272,16 +272,26 @@ export const transferWithShortLink = moveDocument([shortDraftRow], []);
 export const transferWithAmbiguousToday = moveDocument([draftRow, ambiguousTaskRow], []);
 const sourceDuplicateRow = `- [ ] [[${oldLink}|${draftAlias}]]`;
 const duplicateTitle = "Сверить файл по черновику";
-const duplicatePath = `Мастерская/project inbox/${duplicateTitle}.md`;
-const duplicateRow = `- [ ] [[${duplicatePath}]]`;
+const duplicateInboxPath = `${createTaskCase.inboxPath}/${duplicateTitle}.md`;
+const duplicateWorkPath = `${taskFileMove.workFolder}/${duplicateTitle}.md`;
+const duplicateWorkOriginal = `${taskFileMove.workFolder}/${renameTaskCase.oldTitle}.md`;
+const duplicateWorkOriginalRow = sourceDuplicateRow.replace(oldLink, duplicateWorkOriginal);
+const duplicateProjectOriginalRow = sourceDuplicateRow.replace("[ ]", "[x]").replace(oldLink, archiveTaskCase.taskPath);
+const duplicateRow = (path) => `- [ ] [[${path}]]`;
 export const duplicateCases = {
   title: duplicateTitle,
-  notePath: duplicatePath,
+  todayCopyPath: duplicateWorkPath,
+  projectCopyPath: duplicateInboxPath,
   occupiedMessage: /уже есть/u,
   today: moveDocument([sourceDuplicateRow], [moveRow]),
-  todaySaved: moveDocument([sourceDuplicateRow, duplicateRow], [moveRow]),
-  project: moveDocument([], [sourceDuplicateRow.replace("[ ]", "[x]")]),
-  projectSaved: moveDocument([], [sourceDuplicateRow.replace("[ ]", "[x]"), duplicateRow]),
+  todayWithConflict: moveDocument([sourceDuplicateRow], [moveRow, duplicateRow(duplicateInboxPath)]),
+  todaySaved: moveDocument([sourceDuplicateRow, duplicateRow(duplicateWorkPath)], [moveRow]),
+  todayFromWorkPath: duplicateWorkOriginal,
+  todayFromWork: moveDocument([duplicateWorkOriginalRow], [moveRow]),
+  todayFromWorkSaved: moveDocument([duplicateWorkOriginalRow, duplicateRow(duplicateWorkPath)], [moveRow]),
+  project: moveDocument([], [duplicateProjectOriginalRow]),
+  projectSaved: moveDocument([], [duplicateProjectOriginalRow, duplicateRow(duplicateInboxPath)]),
+  wrongProject: moveDocument([], []).replace(blogHeading, `${blogHeading}\r\n${sourceDuplicateRow}`),
 };
 export const archiveTaskCases = [
   { markdown: moveDocument([draftRow], [moveRow]), after: moveDocument([], [moveRow]), today: true, completed: false },
