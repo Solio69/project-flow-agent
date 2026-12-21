@@ -21,6 +21,7 @@ import type { CopyTaskPath } from "../../model/task-note-path";
 import { canRestoreTaskFocus, focusTaskControl, focusTaskElement } from "../task-focus";
 import { PANEL_TITLE_SELECTOR, TASK_MENU_TRIGGER_SELECTOR, TASK_PANEL_SELECTOR, TASK_ROW_PATH_SELECTOR } from "../task-focus.constants";
 import type { ReorderTask } from "../../model/task-reorder";
+import type { ReorderProject } from "../../model/project-reorder";
 import type { DisbandToday, MoveTask } from "../../model/task-move";
 import type { ChangePeriod } from "../../model/task-period";
 import type { RenameTask } from "../../model/task-rename";
@@ -55,7 +56,7 @@ function focusCreatedTask(control: HTMLButtonElement, path: string, selector?: s
 
 export function CurrentTasks({
   title, state, preferences: { get, subscribe, setCompletedVisible, setProjectsCollapsed }, scrollContainer, onChangePeriod,
-  onOpenNote, onOpenSource, onSetCompleted, onMoveTask, onReorderTask, onCreateTask, onRenameTask, onTransferTask, onArchiveTask,
+  onOpenNote, onOpenSource, onSetCompleted, onMoveTask, onReorderTask, onReorderProject, onCreateTask, onRenameTask, onTransferTask, onArchiveTask,
   onCopyTaskPath, onDuplicateTask, onDisbandToday, onMoveToHistory, isStatisticsOpen, statisticsReturnScroll, onOpenStatistics,
   isHistoryOpen, historyReturnScroll, historyPeriod, historyPosition, onOpenHistory, onBackFromHistory, onChangeHistoryPeriod, onOpenHistoryNote,
 }: {
@@ -80,6 +81,7 @@ export function CurrentTasks({
   onSetCompleted?: SetCompleted;
   onMoveTask?: MoveTask;
   onReorderTask?: ReorderTask;
+  onReorderProject?: ReorderProject;
   onCreateTask?: CreateTask;
   onRenameTask?: RenameTask;
   onTransferTask?: TransferTask;
@@ -289,6 +291,7 @@ export function CurrentTasks({
           onSetCompleted={onSetCompleted}
           onMoveTask={onMoveTask}
           onReorderTask={onReorderTask}
+          onReorderProject={onReorderProject}
           onRequestCreateTask={requestCreateTask}
           onRequestRenameTask={requestRenameTask}
           onRequestTransferTask={requestTransferTask}

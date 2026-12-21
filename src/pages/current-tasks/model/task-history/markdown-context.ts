@@ -66,3 +66,9 @@ export function historyMarkdownContext(markdown: string) {
   }
   return { source, tree, obsidianComments };
 }
+
+export function maskObsidianComments(markdown: string) {
+  if (!markdown.includes(OBSIDIAN_COMMENT)) return markdown;
+  const { obsidianComments } = historyMarkdownContext(markdown);
+  return obsidianComments.reduce((visible, { start, end }) => maskRange(visible, start, end), markdown);
+}

@@ -3,6 +3,7 @@ import {
   useLayoutEffect,
   useRef,
   type MouseEventHandler,
+  type ReactNode,
 } from "react";
 import {
   BUTTON_TYPE,
@@ -91,6 +92,7 @@ export function TaskPanel({
   onCopyTaskPath,
   onRequestDisbandToday,
   projectGroups,
+  projectGrip,
 }: {
   group: LinkedTaskGroup;
   today: boolean;
@@ -111,6 +113,7 @@ export function TaskPanel({
   onCopyTaskPath?: CopyTaskPath;
   onRequestDisbandToday?: (control: HTMLButtonElement) => void;
   projectGroups: LinkedTaskGroup[];
+  projectGrip?: ReactNode;
 }) {
   const { kind, title, tasks, notePath, link, projectEmoji } = group;
   const { active, completed } = partitionTasksByCompletion(tasks);
@@ -329,13 +332,15 @@ export function TaskPanel({
       data-section={kind}
       data-project-tone={appearance?.tone}
       data-project-path={notePath}
+      data-project-order-line={projectGrip ? group.line : undefined}
       aria-label={title}
     >
       <header className="pfa-panel-heading">
+        {projectGrip}
         {!isToday && renderProjectLead()}
         <h3 tabIndex={OMIT_FROM_TAB_ORDER}>
           <NoteLink note={group} onOpenNote={onOpenNote} />
-          {isToday && <>{SPACE}<span className="pfa-today-count" aria-live="polite">{taskCountText(group.tasks.length)}</span></>}
+          {SPACE}<span className="pfa-heading-count" aria-live="polite">{taskCountText(tasks.length)}</span>
           {!isToday && <CopyNotePathButton label={copyLabel} note={group} onCopyPath={onCopyTaskPath} />}
         </h3>
         {isToday ? renderTodayControls() : renderProjectControls()}

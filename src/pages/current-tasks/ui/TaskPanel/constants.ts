@@ -26,10 +26,4 @@ export const TASK_REORDER = {
   mouse: "mouse",
   touch: "touch",
   primaryButton: 0,
-  activationDistance: 4,
-  overlap: 0.3,
 } as const;
-
-export const CSS_PIXEL = "px";
-export const CSS_TRANSLATE_Y_START = "translateY(";
-export const CSS_FUNCTION_END = ")";

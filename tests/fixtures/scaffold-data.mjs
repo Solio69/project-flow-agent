@@ -195,7 +195,7 @@ export const currentTasksExpected = {
   taskId,
   projectAlias: "Творчество",
   projectLink: /<h3[^>]*><a [^>]+>Творчество<\/a>/,
-  missingProject: /<h3[^>]*>Пропавший проект<\/h3>/,
+  missingProject: /<h3[^>]*>Пропавший проект <span class="pfa-heading-count"[^>]*>0 задач<\/span><\/h3>/,
   missingSource: /не найдена в этом хранилище/,
   noteOpenFailed: "Не удалось открыть связанную заметку.",
 };

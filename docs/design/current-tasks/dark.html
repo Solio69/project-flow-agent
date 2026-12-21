@@ -625,7 +625,7 @@
     background: color-mix(in srgb, var(--pfa-project, var(--pfa-border)) 29%, var(--pfa-surface));
   }
   #pfa-current-demo .pfa-panel-head h2 { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
-  #pfa-current-demo .pfa-panel-head .pfa-copy-tail .pfa-title { display: inline; padding-inline: 0; }
+  #pfa-current-demo .pfa-panel-head h2 > .pfa-title { display: inline; padding: 0; }
   #pfa-current-demo .pfa-panel:has(> .pfa-project-tasks[hidden]) > .pfa-panel-head {
     border-bottom: 0;
     border-radius: 13px;
@@ -1094,7 +1094,16 @@
 #pfa-current-demo .pfa-history-project { color: var(--pfa-muted); font-weight: 600; }
 #pfa-current-demo .pfa-history-empty { padding: 16px 12px; color: var(--pfa-muted); text-align: center; }
 #pfa-current-demo .pfa-history-header h1 { margin: 0; }
-#pfa-current-demo .pfa-today-count { white-space: nowrap; }
+#pfa-current-demo .pfa-heading-count { white-space: nowrap; }
+#pfa-current-demo .pfa-project-handle { touch-action: none; }
+#pfa-current-demo .pfa-project-gap { visibility: hidden; }
+#pfa-current-demo .pfa-drag-preview {
+  position: absolute; z-index: 20; pointer-events: none; margin: 0;
+  box-shadow: 0 6px 16px var(--pfa-dialog-shadow);
+}
+@container (max-width: 420px) {
+  #pfa-current-demo .pfa-panel-head:has(.pfa-project-handle) { gap: 3px; }
+}
 </style>
 
 <script>
@@ -1353,16 +1362,18 @@
     const project = projectFor(id);
     const collapsed = state.collapsedProjects.includes(id);
     const contentId = `pfa-project-tasks-${id}`;
-    const lastWord = Math.max(0, project.name.search(/\S+$/));
     return `<section class="pfa-panel" aria-label="${html(project.name)}" style="--pfa-project:var(--pfa-${project.id})"
         data-item-group="projects" data-item-id="${id}">
       <header class="pfa-panel-head">
+        ${state.projectOrder.length > 1 && !isAnyProjectExpanded() ? `<span class="pfa-menu-anchor">
+          <button type="button" class="pfa-grip pfa-project-handle" data-action="order" data-group="projects" data-id="${id}"
+            aria-expanded="false" aria-keyshortcuts="ArrowUp ArrowDown" aria-label="Изменить порядок проекта «${html(project.name)}»" title="Перетащить проект">${icon("grip-vertical")}</button></span>` : ""}
         <button type="button" class="pfa-disclosure cursor-interaction" data-action="toggle-project" data-id="${id}"
           aria-label="Список задач проекта «${html(project.name)}»" aria-controls="${contentId}" aria-expanded="${!collapsed}"
           data-tooltip="Свернуть или развернуть задачи">${icon("chevron-right")}</button>
         ${projectEmoji(project)}
-        <h2><span class="pfa-title">${html(project.name.slice(0, lastWord))}</span><span class="pfa-copy-tail">
-          <span class="pfa-title">${html(project.name.slice(lastWord))}</span>
+        <h2><span class="pfa-title">${html(project.name)}</span> <span class="pfa-copy-tail">
+          <span class="pfa-heading-count">${numberOfTasks(state.lists[id].length)}</span>
           <button type="button" class="pfa-copy-inline cursor-interaction" data-action="copy-project-path" data-id="${id}"
             aria-label="Скопировать путь к файлу проекта «${html(project.name)}»" data-tooltip="Скопировать путь к файлу проекта">${icon("copy")}</button>
         </span></h2>
@@ -1381,7 +1392,7 @@
     syncPeriod();
     lists.innerHTML = `<section class="pfa-panel pfa-today" aria-labelledby="pfa-today-heading">
       <header class="pfa-panel-head">
-        <h2 id="pfa-today-heading">Сегодня <span class="pfa-today-count" aria-live="polite">${numberOfTasks(state.lists.today.length)}</span></h2>
+        <h2 id="pfa-today-heading">Сегодня <span class="pfa-heading-count" aria-live="polite">${numberOfTasks(state.lists.today.length)}</span></h2>
         <button type="button" class="pfa-button pfa-circle pfa-disband-today cursor-interaction"
           data-action="disband-today" aria-label="Расформировать «Сегодня»" data-tooltip="Расформировать «Сегодня»"
           aria-haspopup="dialog" aria-disabled="${state.lists.today.length === 0}">
@@ -1578,7 +1589,8 @@
     state.collapsedProjects = collapse
       ? [...state.collapsedProjects, id]
       : state.collapsedProjects.filter(projectId => projectId !== id);
-    syncToolbar();
+    render();
+    root.querySelector(`[data-action="toggle-project"][data-id="${id}"]`)?.focus(FOCUS_WITHOUT_SCROLL);
     save();
   }
 
@@ -1600,8 +1612,8 @@
     popup.setAttribute("role", "group");
     popup.setAttribute("aria-label", trigger.getAttribute("aria-label"));
     if (order) {
-      const items = activeTaskIds(group);
-      const index = items.indexOf(Number(id));
+      const items = group === "projects" ? state.projectOrder : activeTaskIds(group);
+      const index = items.indexOf(group === "projects" ? id : Number(id));
       popup.innerHTML = `<button class="cursor-interaction" type="button" data-action="reorder" data-step="-1" ${index === 0 ? "disabled" : ""}>↑ Выше</button>
         <button class="cursor-interaction" type="button" data-action="reorder" data-step="1" ${index === items.length - 1 ? "disabled" : ""}>↓ Ниже</button>`;
     } else {
@@ -2002,6 +2014,17 @@
     if (message) flash(message);
   }
 
+  function moveProjectBy(id, step) {
+    if (isAnyProjectExpanded()) return;
+    const order = state.projectOrder;
+    const index = order.indexOf(id);
+    const next = index + step;
+    if (index < 0 || next < 0 || next >= order.length) return;
+    order.splice(next, 0, order.splice(index, 1)[0]);
+    update("Порядок проектов изменён");
+    root.querySelector(`.pfa-project-handle[data-id="${id}"]`)?.focus(FOCUS_WITHOUT_SCROLL);
+  }
+
   function reorder(group, id, index) {
     const items = activeTaskIds(group);
     const item = Number(id);
@@ -2090,6 +2113,10 @@
       case "archive": archive(currentMenu.group, selectedId, currentMenu.trigger); break;
       case "reorder": {
         const list = currentMenu.group;
+        if (list === "projects") {
+          moveProjectBy(currentMenu.id, Number(control.dataset.step));
+          break;
+        }
         const index = activeTaskIds(list).indexOf(selectedId);
         reorder(list, currentMenu.id, index + Number(control.dataset.step));
         break;
@@ -2134,6 +2161,12 @@
   });
 
   root.addEventListener("keydown", event => {
+    const handle = event.target.closest(".pfa-project-handle");
+    if (handle && !projectDrag && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+      event.preventDefault();
+      moveProjectBy(handle.dataset.id, event.key === "ArrowUp" ? -1 : 1);
+      return;
+    }
     if (periodDraft && event.key === "Escape") {
       event.preventDefault();
       closePeriodPicker(true);
@@ -2205,6 +2238,87 @@
   function clearDropMark() {
     root.querySelector(".pfa-drop")?.classList.remove("pfa-drop");
   }
+
+  let projectDrag;
+  let suppressHandleClick = false;
+  const panelSelector = '[data-item-group="projects"]';
+
+  root.addEventListener("pointerdown", event => {
+    const handle = event.target.closest(".pfa-project-handle");
+    if (!handle || !event.isPrimary || event.button !== 0 || projectDrag) return;
+    suppressHandleClick = false;
+    const panel = handle.closest(panelSelector);
+    const rect = panel.getBoundingClientRect();
+    const panels = Array.from(lists.querySelectorAll(panelSelector));
+    const from = panels.indexOf(panel);
+    projectDrag = {
+      pointer: event.pointerId, panel, handle, panels, bounds: panels.map(item => item.getBoundingClientRect()),
+      from, slot: from, startY: event.clientY, rootTop: root.getBoundingClientRect().top,
+      dx: event.clientX - rect.left, dy: event.clientY - rect.top
+    };
+    handle.setPointerCapture(event.pointerId);
+  });
+
+  root.addEventListener("pointermove", event => {
+    const drag = projectDrag;
+    if (!drag || drag.pointer !== event.pointerId) return;
+    if (!drag.ghost) {
+      if (Math.abs(event.clientY - drag.startY) < 4) return;
+      closeMenu();
+      const rect = drag.panel.getBoundingClientRect();
+      drag.ghost = drag.panel.cloneNode(true);
+      drag.ghost.querySelectorAll("[id]").forEach(node => node.removeAttribute("id"));
+      drag.ghost.removeAttribute("data-item-group");
+      drag.ghost.classList.add("pfa-drag-preview");
+      drag.ghost.inert = true;
+      drag.ghost.style.width = rect.width + "px";
+      root.append(drag.ghost);
+      drag.panel.classList.add("pfa-project-gap");
+      root.setPointerCapture(event.pointerId);
+    }
+    const rootRect = root.getBoundingClientRect();
+    const top = event.clientY - drag.dy;
+    const bottom = top + drag.ghost.getBoundingClientRect().height;
+    drag.ghost.style.top = (top - rootRect.top) + "px";
+    drag.ghost.style.left = (event.clientX - drag.dx - rootRect.left) + "px";
+    const scrollOffset = drag.rootTop - rootRect.top;
+    const step = top + scrollOffset >= drag.bounds[drag.from].top ? 1 : -1;
+    let slot = drag.from;
+    for (let i = drag.from + step; i >= 0 && i < drag.bounds.length; i += step) {
+      const rect = drag.bounds[i];
+      const threshold = rect.height * .3;
+      const crossed = step > 0 ? bottom + scrollOffset > rect.top + threshold : top + scrollOffset < rect.bottom - threshold;
+      if (!crossed) break;
+      slot = i;
+    }
+    if (slot === drag.slot) return;
+    const siblings = drag.panels.filter(item => item !== drag.panel);
+    lists.insertBefore(drag.panel, siblings[slot] ?? null);
+    drag.slot = slot;
+  });
+
+  function finishProjectDrag(commit) {
+    const drag = projectDrag;
+    projectDrag = null;
+    if (!drag?.ghost) return;
+    suppressHandleClick = true;
+    if (commit) state.projectOrder = Array.from(lists.querySelectorAll(panelSelector), panel => panel.dataset.itemId);
+    drag.ghost.remove();
+    if (root.hasPointerCapture(drag.pointer)) root.releasePointerCapture(drag.pointer);
+    render();
+    if (commit) save();
+    root.querySelector(`.pfa-project-handle[data-id="${drag.handle.dataset.id}"]`)?.focus(FOCUS_WITHOUT_SCROLL);
+  }
+  root.addEventListener("pointerup", e => {
+    if (projectDrag?.pointer === e.pointerId) finishProjectDrag(lists.contains(document.elementFromPoint(e.clientX, e.clientY)));
+  });
+  root.addEventListener("pointercancel", e => { if (projectDrag?.pointer === e.pointerId) finishProjectDrag(false); });
+  window.addEventListener("keydown", e => { if (e.key === "Escape" && projectDrag) finishProjectDrag(false); });
+  window.addEventListener("blur", () => { if (projectDrag) finishProjectDrag(false); });
+  root.addEventListener("click", e => {
+    if (suppressHandleClick && e.detail && e.target.closest(".pfa-project-handle")) e.stopImmediatePropagation();
+    suppressHandleClick = false;
+  }, true);
 
   root.addEventListener("dragstart", event => {
     const handle = event.target.closest("button[data-action='order']");

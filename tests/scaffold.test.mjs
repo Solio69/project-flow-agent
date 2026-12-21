@@ -19,6 +19,7 @@ import {
   createTaskAlreadyToday, createTaskMarkdown, danglingCreateTaskMarkdown, danglingHeadingTaskMarkdown, duplicateCases,
   aliasedBlogTasks, ambiguousCompletion, ambiguousMoveCases, completedBeforeAnnotation, completedMove, completionAcrossAnnotation, completionAlongsideAnnotation,
   completionArchiveRoundTrip, completionBeforeBrokenHeading, completionCases, completionOrderCases, completionWithOneActiveTask,
+  commentedProjectOrder,
   completeTodayCase, completionDateDisplay, completionOriginUpdate, completionWithShortLink, completionWithTwoTasks, disbandTodayCase, duplicatedCompletion, externalListEdit,
   legacyArchivedToday, legacyRootCompletion, legacyTodayCompletionOrder, standardCompletionArchive,
   moveAfterComment, moveCases, moveWithDuplicatePeriod, moveWithReference, obsoleteTasks, propertyTasks,
@@ -2725,6 +2726,95 @@ test("свёрнутые проекты и видимость выполненн
   assert.deepEqual([...reopened.preferences.get().collapsedProjects], second);
   await reopened.fixture.activeLeaf.view.onClose();
   assert.deepEqual([...initial.writes, ...reopened.writes], []);
+});
+
+test("заголовки проектов считают скрытые выполненные задачи, ручки зависят от сворачивания", async (t) => {
+  const { markdown } = archiveTaskCases[3];
+  const { mounts, emitModify } = await openTasksFixture(t, markdown);
+  const props = () => mounts.at(-1).element.props;
+  const markup = () => mounts.at(-1).markup;
+  const { preferences, state: { document: { groups } } } = props();
+  const keys = groups.filter(({ kind }) => kind === "project").map(({ notePath, link, title }) => JSON.stringify([notePath ?? link ?? title, title]));
+  await preferences.setCompletedVisible(false);
+  await emitModify();
+  assert.match(markup(), /class="pfa-heading-count"[^>]*>2 задачи/u);
+  assert.match(markup(), /class="pfa-heading-count"[^>]*>0 задач/u);
+  assert.doesNotMatch(markup(), /class="pfa-project-grip"/u);
+  await preferences.setProjectsCollapsed(keys, true);
+  await emitModify();
+  assert.equal([...markup().matchAll(/class="pfa-project-grip"/gu)].length, 2);
+  await preferences.setProjectsCollapsed(keys.slice(0, 1), false);
+  await emitModify();
+  assert.doesNotMatch(markup(), /class="pfa-project-grip"/u);
+
+  const single = await openTasksFixture(t, markdown.slice(0, markdown.lastIndexOf("##")));
+  const current = () => single.mounts.at(-1).element.props;
+  await current().preferences.setProjectsCollapsed(keys.slice(0, 1), true);
+  await single.emitModify();
+  assert.doesNotMatch(single.mounts.at(-1).markup, /class="pfa-project-grip"/u);
+});
+
+test("перестановка проектов сохраняет целые секции и защищает внешнюю правку", async (t) => {
+  const eol = "\r\n";
+  const prefix = ["---", "period_start:", "period_end:", "---", ""].join(eol);
+  const first = ["## [[Мастерская]]", "- [ ] [[Черновик]]", "### Подробности", "Примечание", "```md", "## Пример", "```"].join(eol);
+  const fixed = ["## Сегодня", "## Дополнительное", "Служебный текст"].join(eol);
+  const last = ["## [[Блог]]", "Текст блога"].join(eol);
+  const before = [prefix, first, fixed, last].join(eol);
+  const expected = [prefix, last, fixed, first].join(eol);
+  const { mounts, controls, writes } = await openTasksFixture(t, before);
+  const { onReorderProject, state: { document: { groups } } } = mounts.at(-1).element.props;
+  assert.equal(typeof onReorderProject, "function");
+  const [studio, blog] = groups.filter(({ kind }) => kind === "project");
+  await onReorderProject(studio.line, blog.line);
+  assert.equal(controls.markdown, expected);
+  const refreshed = mounts.at(-1).element.props;
+  const [newBlog, newStudio] = refreshed.state.document.groups.filter(({ kind }) => kind === "project");
+  const today = refreshed.state.document.groups.find(({ kind }) => kind === "today");
+  assert.equal(newBlog.title, blog.title);
+  assert.equal(newStudio.title, studio.title);
+  await refreshed.onReorderProject(newBlog.line, today.line);
+  assert.equal(controls.markdown, expected);
+  appendExternalListEdit(controls);
+  await refreshed.onReorderProject(newBlog.line, newStudio.line);
+  assert.deepEqual(writes, [expected]);
+  assert.equal(controls.markdown, `${expected}${externalListEdit}`);
+});
+
+test("перестановка проектов игнорирует заголовки и задачи в комментариях Obsidian", async (t) => {
+  const { before, after, hidden, links } = commentedProjectOrder;
+  const { mounts, controls, writes } = await openTasksFixture(t, before);
+  const current = () => mounts.at(-1);
+  const projects = () => current().element.props.state.document.groups.filter(({ kind }) => kind === "project");
+  const [first, second] = projects();
+  assert.equal(projects().length, 2);
+  assert.deepEqual(Array.from(first.tasks, ({ link }) => link), links);
+  assert.doesNotMatch(current().markup, hidden);
+
+  await current().element.props.onReorderProject(first.line, second.line);
+  assert.equal(controls.markdown, after);
+  assert.doesNotMatch(current().markup, hidden);
+  const [newFirst, newSecond] = projects();
+  assert.equal(newFirst.title, second.title);
+  assert.equal(newSecond.title, first.title);
+  assert.deepEqual(Array.from(newSecond.tasks, ({ link }) => link), links);
+
+  await current().element.props.onReorderProject(newFirst.line, newSecond.line);
+  assert.equal(controls.markdown, before);
+  assert.deepEqual(writes, [after, before]);
+});
+
+test("перестановка задач не отделяет строку от открытого в ней комментария Obsidian", async (t) => {
+  const { attachedComment, hidden, links } = commentedProjectOrder;
+  const { mounts, controls, writes } = await openTasksFixture(t, attachedComment);
+  const { markup, element: { props: { onReorderTask, state: { document: { groups } } } } } = mounts.at(-1);
+  const [project] = groups.filter(({ kind }) => kind === "project");
+  assert.deepEqual(Array.from(project.tasks, ({ link }) => link), [...links].reverse());
+  assert.doesNotMatch(markup, hidden);
+  const [first, second] = project.tasks;
+  await onReorderTask(second, first.line);
+  assert.equal(controls.markdown, attachedComment);
+  assert.deepEqual(writes, []);
 });
 
 test("сохранённое сворачивание применяется к одной карточке из двух с общей проектной заметкой", async (t) => {

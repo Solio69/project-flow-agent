@@ -218,7 +218,7 @@ export const disbandTodayCase = {
   ].join("\r\n"),
   archivedTitle: "Архивный черновик",
   todayAction: /<button(?=[^>]*aria-label="Расформировать «Сегодня»")(?=[^>]*aria-haspopup="dialog")(?![^>]*disabled="")[^>]*>/u,
-  copiedProjectAction: /Творчество<\/a>[^<]*<button[^>]*aria-label="Скопировать путь к файлу проекта «Творчество»"/u,
+  copiedProjectAction: /Творчество<\/a> <span class="pfa-heading-count"[^>]*>\d+ задач[^<]*<\/span>[^<]*<button[^>]*aria-label="Скопировать путь к файлу проекта «Творчество»"/u,
   copiedProjectPath: "D:\\Тестовое хранилище\\Проекты\\Мастерская\\Мастерская.md",
   originalBlogPath,
   returnBlogPath,
@@ -299,6 +299,28 @@ export const archiveTaskCases = [
   { markdown: moveDocument([completionRow("x")], [moveRow]), after: moveDocument([], [moveRow]), today: true, completed: true },
   { markdown: moveDocument([], [moveRow, completionRow("x")]), after: moveDocument([], [moveRow]), today: false, completed: true },
 ];
+
+const hiddenProjectHeading = "## [[Пример внутри комментария]]";
+const hiddenProjectTask = "- [ ] [[Задача внутри комментария]]";
+const exampleFence = "```md";
+const obsidianComment = "%%";
+const sectionLineBreak = "\r\n";
+const commentedProject = [
+  projectHeading, draftRow, obsidianComment, hiddenProjectTask, hiddenProjectHeading, hiddenProjectTask,
+  obsidianComment, moveRow, "### Подробности", "Обычный вложенный текст", exampleFence,
+  obsidianComment, hiddenProjectHeading, "```",
+].join(sectionLineBreak);
+const otherProject = [blogHeading, "Текст второго проекта"].join(sectionLineBreak);
+const projectOrderPrefix = `${completionHeader}${todayHeading}${sectionLineBreak}`;
+export const commentedProjectOrder = {
+  before: `${projectOrderPrefix}${[commentedProject, otherProject].join(sectionLineBreak)}`,
+  after: `${projectOrderPrefix}${[otherProject, commentedProject].join(sectionLineBreak)}`,
+  attachedComment: `${projectOrderPrefix}${commentedProject
+    .replace(`${obsidianComment}${sectionLineBreak}${moveRow}${sectionLineBreak}`, `${obsidianComment}${sectionLineBreak}`)
+    .replace(`${draftRow}${sectionLineBreak}${obsidianComment}`, `${moveRow}${sectionLineBreak}${draftRow} ${obsidianComment}`)}`,
+  hidden: /Пример внутри комментария|Задача внутри комментария/u,
+  links: [oldLink, "Вторая задача"],
+};
 
 export const createTaskMarkdown = `${completionHeader}${[
   todayHeading, projectHeading, draftRow, previouslyCompleted, blogHeading,

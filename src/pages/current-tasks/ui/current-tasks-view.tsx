@@ -37,6 +37,8 @@ import { PERIOD_WRITE_COPY, type ChangePeriod, type PeriodChangeResult } from ".
 import { RenameTaskSourceChanged, TASK_RENAME_COPY, type RenameTask, type RenameTaskResult } from "../model/task-rename";
 import { PartialTaskTransfer, TASK_TRANSFER_COPY, type TransferTask, type TransferTaskResult } from "../model/task-transfer";
 import type { ReorderTask } from "../model/task-reorder";
+import { PROJECT_REORDER_COPY, type ReorderProject } from "../model/project-reorder";
+import { reorderProjects } from "../api/reorder-projects";
 import { isKindReady, type CurrentTasksState } from "../model/view-state";
 import { CURRENT_TASKS_STATE } from "../model/view-state.constants";
 import { periodDateSchema } from "../model/period-properties";
@@ -57,6 +59,7 @@ const { failed: periodFailed, staleDraft } = PERIOD_WRITE_COPY;
 const { success: copiedPath, failed: copyPathFailed } = NOTE_PATH_COPY;
 const { success: duplicated, failed: duplicateFailed } = DUPLICATE_TASK_COPY;
 const { success: disbanded, failed: disbandFailed } = DISBAND_TODAY_COPY;
+const { log: projectReorderLog, failed: projectReorderFailed } = PROJECT_REORDER_COPY;
 
 type TaskEditHandlers = {
   onChangePeriod?: ChangePeriod;
@@ -64,6 +67,7 @@ type TaskEditHandlers = {
   onMoveTask?: MoveTask;
   onDisbandToday?: DisbandToday;
   onReorderTask?: ReorderTask;
+  onReorderProject?: ReorderProject;
   onCreateTask?: CreateTask;
   onRenameTask?: RenameTask;
   onTransferTask?: TransferTask;
@@ -409,6 +413,9 @@ export class CurrentTasksView extends ItemView {
       },
       onReorderTask: (task, destinationLine) => this.runTaskEdit(
         state, () => reorderCurrentTask(this.app, document, task, destinationLine), reorderLog, reorderFailed,
+      ),
+      onReorderProject: (sourceLine, destinationLine) => this.runTaskEdit(
+        state, () => reorderProjects(this.app, document, sourceLine, destinationLine), projectReorderLog, projectReorderFailed,
       ),
       onDuplicateTask: async (request) => {
         const { task: { id }, title } = request;

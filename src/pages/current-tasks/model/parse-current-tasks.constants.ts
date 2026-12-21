@@ -1,6 +1,7 @@
 export const PERIOD_FIELD = { start: "period_start", end: "period_end" } as const;
 export const FRONTMATTER_DELIMITER = "---";
 export const PROJECT_HEADING_MARKER = "##";
+export const MARKDOWN_LINE_BREAK = /\r\n?|\n/u;
 export const TODAY_HEADING = "Сегодня";
 export const UNCHECKED_MARK = " ";
 export const WIKI_LINK_DELIMITERS = ["[[", "]]"] as const;
