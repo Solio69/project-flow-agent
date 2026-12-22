@@ -62,6 +62,8 @@ export async function createCurrentTasksFixture({
   const writes = [];
   const renames = [];
   const createdNotes = new Map();
+  const trashed = [];
+  const createdFolders = new Map();
   const source = taskFile(sourceNotePaths.legacy);
   const renamedSource = taskFile(sourceNotePaths.renamed);
   const note = taskFile(taskNotePath);
@@ -97,6 +99,8 @@ export async function createCurrentTasksFixture({
     beforeProcess: undefined,
     unindexedPaths: [],
     archiveAvailable: true,
+    systemTrashAvailable: true,
+    windowsTrashBasePath: undefined,
     workAvailable: true,
     renameFailure: false,
     renameLinkFailure: false,
@@ -254,21 +258,77 @@ export async function createCurrentTasksFixture({
     },
   };
 
+  const stagedTrash = new Map();
   const vault = {
     configDir: ".obsidian",
     adapter: Object.assign(new FileSystemAdapter(), {
+      getBasePath() {
+        return controls.windowsTrashBasePath;
+      },
+      async trashSystem(path) {
+        if (!controls.systemTrashAvailable) return false;
+        const staged = stagedTrash.get(path);
+        if (staged) {
+          trashed.push({ path: staged.originalPath, file: staged.file, markdown: staged.markdown });
+          stagedTrash.delete(path);
+          return true;
+        }
+        const file = vault.getFileByPath(path);
+        if (!file) return false;
+        trashed.push({ path, file, markdown: await vault.read(file) });
+        createdNotes.delete(path);
+        relatedNotes.delete(path);
+        emit("delete", file);
+        return true;
+      },
       async exists(path) {
         await controls.beforeCheckPath?.(path);
         const comparable = path.toLowerCase();
-        return controls.unindexedPaths.some((entry) => entry.toLowerCase() === comparable);
+        return stagedTrash.has(path) || Boolean(vault.getAbstractFileByPath(path)) ||
+          controls.unindexedPaths.some((entry) => entry.toLowerCase() === comparable);
+      },
+      async rename(path, destination) {
+        const staged = stagedTrash.get(path);
+        if (staged) {
+          assert.equal(vault.getAbstractFileByPath(destination), null);
+          const { file, entry } = staged;
+          file.path = destination;
+          if (entry) createdNotes.set(destination, entry);
+          else relatedNotes.set(destination, file);
+          stagedTrash.delete(path);
+          emit("create", file);
+          return;
+        }
+        const file = vault.getFileByPath(path);
+        assert.ok(file);
+        const entry = createdNotes.get(path);
+        const markdown = await vault.read(file);
+        stagedTrash.set(destination, { originalPath: path, file, markdown, entry });
+        createdNotes.delete(path);
+        relatedNotes.delete(path);
+        emit("delete", file);
+      },
+      async copy(path, destination) {
+        assert.equal(vault.getAbstractFileByPath(destination), null);
+        const { markdown } = stagedTrash.get(path);
+        await vault.create(destination, markdown);
+        emit("create", vault.getFileByPath(destination));
+      },
+      async remove(path) {
+        assert.ok(stagedTrash.delete(path));
       },
       async read(path) {
+        const staged = stagedTrash.get(path);
+        if (staged) return staged.markdown;
+        const file = vault.getFileByPath(path);
+        if (file) return vault.read(file);
         assert.equal(path, ".obsidian/plugins/obsidian-icon-folder/data.json");
         if (!controls.iconize) throw new Error("Iconize data unavailable");
         return JSON.stringify(controls.iconize);
       },
     }),
     getFolderByPath(path) {
+      if (createdFolders.has(path)) return createdFolders.get(path);
       if (path === archive.path) return controls.archiveAvailable ? archive : null;
       if (path === work.path) return controls.workAvailable ? work : null;
       if (path === blogWork.path) return blogWork;
@@ -289,6 +349,12 @@ export async function createCurrentTasksFixture({
       const file = taskFile(path);
       createdNotes.set(path, { file, markdown });
       return file;
+    },
+    async createFolder(path) {
+      assert.equal(this.getAbstractFileByPath(path), null);
+      const folder = { path, children: [] };
+      createdFolders.set(path, folder);
+      return folder;
     },
     async cachedRead(file) {
       controls.onRead?.(file);
@@ -362,11 +428,13 @@ export async function createCurrentTasksFixture({
     module,
     exports: module.exports,
     crypto: webcrypto,
+    TextEncoder,
     console: { error() {} },
     require(name) {
       if (name === "obsidian") {
         return {
           FileSystemAdapter,
+          Platform: { get isWin() { return controls.windowsTrashBasePath !== undefined; } },
           Plugin, ItemView, Notice,
           parseLinktext(link) {
             const fragmentStart = link.indexOf("#");
@@ -416,7 +484,8 @@ export async function createCurrentTasksFixture({
       if (link === blogTask.link) return blogTaskNote;
       if (link === "Черновик") return controls.shortLinkDestination;
       if (indexedFiles.has(link)) return indexedFiles.get(link);
-      if (createdNotes.has(link)) return createdNotes.get(link).file;
+      const created = createdNotes.get(link) ?? createdNotes.get(`${link}.md`);
+      if (created) return created.file;
       return relatedNotes.get(link) ?? relatedNotes.get(`${link}.md`) ?? null;
     },
   };
@@ -489,6 +558,7 @@ export async function createCurrentTasksFixture({
     listeners,
     openedNotes,
     writes,
+    trashed,
     renames,
     secondNote,
     createdNotes,

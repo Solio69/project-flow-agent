@@ -9,6 +9,7 @@ export type HistorySelection = { line: number; title: string; id?: string; noteP
 export type HistoryFailure = { title: string; message: string };
 export type HistoryResult = { moved: number; failures: HistoryFailure[] };
 export type MoveToHistory = (selection?: HistorySelection) => Promise<HistoryResult>;
+export type CleanCompleted = () => Promise<HistoryResult>;
 export type RequestTaskHistory = (control: HTMLButtonElement, selection?: HistorySelection) => void;
 
 export function parseTaskHistory(markdown: string) {

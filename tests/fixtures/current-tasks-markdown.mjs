@@ -44,7 +44,7 @@ export const legacyArchivedToday = completionCases[0].checked.replace(oldLink, a
 
 export const standardCompletionArchive = completionCases.map(({ unchecked, checked }, index) => ({
   unchecked,
-  checked: (index === 0 ? returnedTodayMarkdown("x") : checked).replace(oldLink, archiveTaskCase.taskPath),
+  checked: (index === 0 ? returnedTodayMarkdown("x") : checked).replace(oldLink, completionArchiveCase.completedPath),
   restored: (index === 0 ? returnedTodayMarkdown(" ") : unchecked).replace(oldLink, renameTaskCase.oldPath),
 }));
 
@@ -156,7 +156,7 @@ const completionList = `${completionHeader}${projectHeading}\r\n`;
 
 export const completionBeforeBrokenHeading = {
   unchecked: `${completionList}${completionRow(" ")}${brokenNextHeading}${afterCompletion}`,
-  checked: `${completionList}${completionRow("x").replace(oldLink, archiveTaskCase.taskPath)}${brokenNextHeading}${afterCompletion}`,
+  checked: `${completionList}${completionRow("x").replace(oldLink, completionArchiveCase.completedPath)}${brokenNextHeading}${afterCompletion}`,
 };
 export const completionWithTwoTasks = `${completionList}${completionRow(" ")}\r\n- [ ] [[Вторая задача]]`;
 const secondCompletionRow = (mark) => `- [${mark}] [[Вторая задача]]`;
@@ -164,23 +164,23 @@ const previouslyCompleted = "- [x] [[Готовая задача]]";
 const remainingActive = "- [ ] [[Другая активная задача]]";
 const taskAnnotation = "\r\n<!-- Пояснение к предыдущей задаче -->\r\n";
 export const completionAcrossAnnotation = `${completionList}${completionRow(" ")}${taskAnnotation}${secondCompletionRow(" ")}`;
-export const completionAlongsideAnnotation = `${completionList}${completionRow(" ")}${taskAnnotation}${secondCompletionRow("x").replace("Вторая задача", completionArchiveCase.secondArchivedPath)}`;
+const archivedOrderDraft = completionRow("x").replace(oldLink, completionArchiveCase.completedPath);
+const archivedOrderSecond = secondCompletionRow("x").replace("Вторая задача", `${completionArchiveCase.secondCompletedPath}|Вторая задача`);
+const restoredOrderSecond = secondCompletionRow(" ").replace("Вторая задача", taskFileMove.inboxPath);
+export const completionAlongsideAnnotation = `${completionList}${completionRow(" ")}${taskAnnotation}${archivedOrderSecond}`;
 export const completedBeforeAnnotation = `${completionList}${completionRow("x")}\r\n${secondCompletionRow("x")}${taskAnnotation}${previouslyCompleted}`;
 export const completionWithOneActiveTask = `${completionList}${completionRow(" ")}\r\n${previouslyCompleted}`;
 const completionOrderStates = [
   [completionRow(" "), previouslyCompleted, secondCompletionRow(" "), remainingActive],
-  [secondCompletionRow(" "), remainingActive, completionRow("x").replace(oldLink, archiveTaskCase.taskPath), previouslyCompleted],
-  [remainingActive, secondCompletionRow("x").replace("Вторая задача", completionArchiveCase.secondArchivedPath), completionRow("x").replace(oldLink, archiveTaskCase.taskPath), previouslyCompleted],
-  [remainingActive, secondCompletionRow(" ").replace("Вторая задача", taskFileMove.inboxPath), completionRow("x").replace(oldLink, archiveTaskCase.taskPath), previouslyCompleted],
+  [secondCompletionRow(" "), remainingActive, archivedOrderDraft, previouslyCompleted],
+  [remainingActive, archivedOrderSecond, archivedOrderDraft, previouslyCompleted],
+  [remainingActive, restoredOrderSecond, archivedOrderDraft, previouslyCompleted],
 ];
 const projectCompletionOrder = completionOrderStates.map((rows) =>
   `${completionHeader}${projectHeading}\r\n${rows.join("\r\n")}${afterCompletion}`);
 const todayCompletionOrderDocument = (todayRows, projectRows) => `${completionHeader}${[
   todayHeading, ...todayRows, projectHeading, ...projectRows,
 ].join("\r\n")}${afterCompletion}`;
-const archivedOrderDraft = completionRow("x").replace(oldLink, archiveTaskCase.taskPath);
-const archivedOrderSecond = secondCompletionRow("x").replace("Вторая задача", completionArchiveCase.secondArchivedPath);
-const restoredOrderSecond = secondCompletionRow(" ").replace("Вторая задача", taskFileMove.inboxPath);
 export const completionOrderCases = [
   [
     todayCompletionOrderDocument([completionRow(" "), secondCompletionRow(" "), remainingActive], [previouslyCompleted]),
@@ -253,7 +253,7 @@ const moveDocument = (todayRows, projectRows) => `${completionHeader}${[
   todayHeading, ...todayRows, projectHeading, ...projectRows, blogHeading,
 ].join("\r\n")}${afterCompletion}`;
 const emptyTodayMove = [todayHeading, projectHeading, moveRow];
-const archivedDraftRow = completionRow("x").replace(oldLink, archiveTaskCase.taskPath);
+const archivedDraftRow = archivedOrderDraft;
 const activeDraftRow = completionRow(" ");
 export const completeTodayCase = {
   before: moveDocument([activeDraftRow, remainingActive], [previouslyCompleted, moveRow]),

@@ -1,5 +1,6 @@
 import { EMPTY_STRING } from "../../../../shared/lib";
 import { assertTaskLinkPath } from "../task-edit";
+import { INVALID_COMPLETION_ALIAS } from "../task-completion";
 import { HISTORY_LINE_BREAK, HISTORY_NEW_TASK_PREFIX, HISTORY_NO_DATE, MONTH_LENGTH } from "./constants";
 import { parseHistoryDocument, type HistoryDocument, type HistoryRow } from "./parse-document";
 
@@ -19,9 +20,10 @@ function taskSection(projectPath: string, row: string, date?: string): Section {
   };
 }
 
-function newTaskRow(taskPath: string) {
+function newTaskRow(taskPath: string, title?: string) {
   assertTaskLinkPath(taskPath);
-  return `${HISTORY_NEW_TASK_PREFIX}[[${taskPath}]]`;
+  const alias = title && !INVALID_COMPLETION_ALIAS.test(title) ? `|${title}` : EMPTY_STRING;
+  return `${HISTORY_NEW_TASK_PREFIX}[[${taskPath}${alias}]]`;
 }
 
 function locateAppend(markdown: string, { month, day, project }: Section, eol: string, { headings }: HistoryDocument): Append {
@@ -52,17 +54,17 @@ function insert(markdown: string, { offset }: Append, addition: string) {
   return `${markdown.slice(0, offset)}${addition}${markdown.slice(offset)}`;
 }
 
-export function appendHistoryTask(markdown: string, projectPath: string, taskPath: string, date?: string) {
-  const section = taskSection(projectPath, newTaskRow(taskPath), date);
+export function appendHistoryTask(markdown: string, projectPath: string, taskPath: string, date?: string, title?: string) {
+  const section = taskSection(projectPath, newTaskRow(taskPath, title), date);
   const eol = HISTORY_LINE_BREAK.exec(markdown)?.[0] ?? "\n";
   const append = locateAppend(markdown, section, eol, parseHistoryDocument(markdown));
   return insert(markdown, append, `${append.prefix}${section.row}${eol}`);
 }
 
 export function prepareHistoryTask(
-  markdown: string, projectPath: string, taskPath: string, date: string | undefined, cache: InsertionCache,
+  markdown: string, projectPath: string, taskPath: string, date: string | undefined, cache: InsertionCache, title?: string,
 ): HistoryInsertion | undefined {
-  const section = taskSection(projectPath, newTaskRow(taskPath), date);
+  const section = taskSection(projectPath, newTaskRow(taskPath, title), date);
   const eol = HISTORY_LINE_BREAK.exec(markdown)?.[0] ?? "\n";
   const key = `${section.month}\n${section.day ?? EMPTY_STRING}\n${section.project}`;
   const anchor = cache.anchors.get(key);
@@ -75,8 +77,9 @@ export function prepareHistoryTask(
   const isFullParse = anchor === undefined;
   const parsed = parseHistoryDocument(isFullParse ? next : fragment);
   const referenceOffset = append.prefix.length + HISTORY_NEW_TASK_PREFIX.length + (isFullParse ? append.offset : 0);
-  const hasVisibleLink = parsed.rows.some(({ reference, recordedCompletionDate }) =>
-    reference?.offset === referenceOffset && reference.link === taskPath && (!isFullParse || recordedCompletionDate === date));
+  const hasVisibleLink = parsed.rows.some(({ reference, recordedCompletionDate, title: savedTitle }) =>
+    reference?.offset === referenceOffset && reference.link === taskPath && (!title || title === savedTitle) &&
+    (!isFullParse || recordedCompletionDate === date));
   if (!hasVisibleLink) return;
   const length = fragment.length;
   const parsedAnchor = parsed.singleLineRootItems.get(referenceOffset);

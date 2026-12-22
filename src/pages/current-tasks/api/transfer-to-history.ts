@@ -1,6 +1,6 @@
 import type { App, TFile } from "obsidian";
 import { resolveLink } from "../../../shared/api/obsidian";
-import { VAULT_PATH_SEPARATOR } from "../../../shared/lib/note-path";
+import { noteName, VAULT_PATH_SEPARATOR } from "../../../shared/lib/note-path";
 import type { LinkedTask, TasksSnapshot } from "../model/linked-tasks";
 import { archiveListRow, PROJECT_ARCHIVE, TASK_ARCHIVE_COPY } from "../model/task-archive";
 import { isEditableList, rewriteTaskLink, TASK_EDIT_COPY, TaskEditError, type TaskRow } from "../model/task-edit";
@@ -24,12 +24,15 @@ import { resolveProjectFolder } from "./resolve-project-folder";
 import { assertCurrentSource, requireSource } from "./source-note";
 import { moveTaskFileAndUpdateList, taskFilePathIn } from "./task-file-move";
 import { isLinkToTaskPath, taskLinkName } from "./task-file-move-links";
+import { completedTaskIdAt, ensureCompletedFolder } from "./completed-folder";
+import { INVALID_COMPLETION_ALIAS } from "../model/task-completion";
+import { taskFilename } from "../model/task-create";
 
 const {
   ambiguousDate, failed, historyChanged, invalidReference, missingOwner, missingTask, transferLog,
 } = HISTORY_COPY;
 const { conflict, duplicateTask } = TASK_EDIT_COPY;
-const { archiveMissing, partial } = TASK_ARCHIVE_COPY;
+const { archiveMissing } = TASK_ARCHIVE_COPY;
 const RECOVERY_ATTEMPTS = 2;
 
 function isSelected(task: LinkedTask, { line, id, notePath }: HistorySelection) {
@@ -137,16 +140,27 @@ function hasConflictingDates(dates?: ReadonlySet<string>) {
   return (dates?.size ?? 0) > 1;
 }
 
+function hasConflictingCanonicalId(id: string, count: number | undefined, linked: readonly string[] = []) {
+  return (count ?? 0) > Math.min(1, linked.filter((link) => completedTaskIdAt(link) === id).length);
+}
+
 async function recordInHistory(
   app: App, index: HistoryFileIndex, references: HistoryReferenceIndex,
-  path: string, file: TFile, projectPath: string, id?: string,
+  path: string, file: TFile, projectPath: string, title: string, id?: string,
 ) {
   const { vault } = app;
   const taskPath = file.path;
   const properties = await index.read(file);
   if (properties?.id !== id) throw new TaskEditError(missingTask);
   const { completedAt } = properties ?? {};
-  const history = vault.getFileByPath(path) ?? await ensureHistory(app, path, appendHistoryTask("", projectPath, taskPath, completedAt));
+  const expectedId = completedTaskIdAt(taskPath);
+  const recordedTitle = expectedId || title !== noteName(taskPath) ? title : undefined;
+  if ((expectedId && expectedId !== id) || (recordedTitle !== undefined &&
+      (!recordedTitle.trim() || INVALID_COMPLETION_ALIAS.test(recordedTitle))))
+    throw new TaskEditError(invalidReference);
+  const history = vault.getFileByPath(path) ?? await ensureHistory(
+    app, path, appendHistoryTask("", projectPath, taskPath, completedAt, recordedTitle),
+  );
   const previous = await vault.read(history);
   const [pending, duplicate] = historyJournals(previous).filter(({ journal }) => journal.to === taskPath);
   if (duplicate) throw new TaskEditError(historyChanged);
@@ -164,14 +178,23 @@ async function recordInHistory(
   const [recordedDate] = dates ?? [];
   let taskLinks = links;
   if (pending && !taskLinks) throw new TaskEditError(historyChanged);
-  if (id && await index.hasDuplicateId(existing.linked.keys(), file, id)) throw new TaskEditError(duplicateTask);
+  if (id && (hasConflictingCanonicalId(id, existing.canonicalIds.get(id), taskLinks) ||
+      await index.hasDuplicateId(existing.linked.keys(), file, id))) throw new TaskEditError(duplicateTask);
   if (hasConflictingDates(dates)) throw new TaskEditError(ambiguousDate);
   let next = normalized;
   const expectedDate = recordedDate ?? completedAt;
+  function confirmsModernRecord(markdown: string, document?: ReturnType<typeof parseHistoryDocument>) {
+    if (!expectedId) return true;
+    const { rows } = document ?? parseHistoryDocument(markdown);
+    const matches = rows.filter(({reference}) => reference && isLinkToTaskPath(reference.link, taskPath));
+    const [row] = matches;
+    return matches.length === 1 && row.reference?.hasExplicitTitle && row.title === recordedTitle && row.projectReference?.link === projectPath &&
+      row.recordedCompletionDate === expectedDate;
+  }
   let addition: HistoryAddition | undefined;
   let repaired: ReturnType<typeof prepareHistoryRowDate>;
   if (!taskLinks) {
-    const insertion = prepareHistoryTask(previous, projectPath, taskPath, completedAt, existing);
+    const insertion = prepareHistoryTask(previous, projectPath, taskPath, completedAt, existing, recordedTitle);
     taskLinks = [taskPath];
     if (!insertion || !references.confirms(taskLinks, file)) throw new TaskEditError(invalidReference);
     next = insertion.markdown;
@@ -185,6 +208,8 @@ async function recordInHistory(
     if (!repaired) throw new TaskEditError(ambiguousDate);
     next = repaired.markdown;
   }
+  if (taskLinks && !addition && !confirmsModernRecord(next, repaired?.document ?? existing.document))
+    throw new TaskEditError(invalidReference);
   const verifiedLinks = taskLinks;
   if (next !== previous) {
     const written = await vault.process(history, (current) => {
@@ -210,11 +235,15 @@ async function recordInHistory(
     const { mtime: latestMtime, size: latestSize } = latest.stat;
     const markdown = await vault.read(latest);
     if (vault.getFileByPath(path) !== latest || latest.stat.mtime !== latestMtime || latest.stat.size !== latestSize) return false;
-    const updated = references.forMarkdown(latest, markdown).linked.get(file);
+    const replacement = references.forMarkdown(latest, markdown);
+    const updated = replacement.linked.get(file);
     if (!updated) return false;
     const { links, dates } = updated;
     if (hasConflictingDates(dates)) return false;
-    return (!expectedDate || dates.has(expectedDate)) && references.confirms(links, file);
+    if (id && markdown !== next && (hasConflictingCanonicalId(id, replacement.canonicalIds.get(id), links) ||
+        await index.hasDuplicateId(replacement.linked.keys(), file, id))) return false;
+    const isConfirmed = (!expectedDate || dates.has(expectedDate)) && references.confirms(links, file);
+    return isConfirmed && (markdown === next || confirmsModernRecord(markdown, replacement.document));
   };
   if (contents !== next) throw new TaskEditError(historyChanged);
   assertHistory();
@@ -244,12 +273,16 @@ async function transferOne(
   const project = resolveProjectFolder(app, snapshot, owner.path, PROJECT_ARCHIVE, archiveMissing);
   const { source, folderPath, assertCurrent } = project;
   const alreadyArchived = notePath.startsWith(`${folderPath}${VAULT_PATH_SEPARATOR}`);
-  const taskPath = alreadyArchived ? notePath : taskFilePathIn(folderPath, notePath);
+  let taskPath = notePath;
   const historyPath = taskHistoryPath(sourcePath);
   let current = snapshot;
   if (!alreadyArchived) {
     archiveListRow(sourceMarkdown, task);
     const { file, assertUnchanged } = await index.verify(notePath, id);
+    const { completionName, completionTitle } = await index.read(file) ?? {};
+    const completedFolder = id && completionName && completionTitle ? await ensureCompletedFolder(app.vault, folderPath) : undefined;
+    taskPath = completedFolder && id
+      ? taskFilePathIn(completedFolder.path, taskFilename(id)) : taskFilePathIn(folderPath, notePath);
     const name = taskLinkName(notePath);
     const isPreviousLinkCandidate = (link: string) => link === task.link || taskLinkName(link) === name;
     const hasOtherCandidateLinks = groups.some(({ link, tasks }) =>
@@ -257,7 +290,13 @@ async function transferOne(
         line !== task.line && link !== undefined && isPreviousLinkCandidate(link)));
     let updated: { markdown: string; row: TaskRow } | undefined;
     await trackArchiveMove({ file, from: notePath, to: taskPath }, () => moveTaskFileAndUpdateList(app, snapshot, task, {
-      taskPath, source, assertCurrent, isListUpdateOnly: false, restoreOnFailure: true,
+      taskPath, source, isListUpdateOnly: false, restoreOnFailure: true,
+      alias: completedFolder ? task.title : undefined,
+      assertCurrent: () => {
+        assertCurrent();
+        if (completedFolder && app.vault.getFolderByPath(completedFolder.path) !== completedFolder)
+          throw new TaskEditError(historyChanged);
+      },
       failedMessage: failed, isPreviousLinkCandidate,
       editList: (markdown, row) => {
         updated = { markdown, row };
@@ -267,7 +306,7 @@ async function transferOne(
         await savePreviousLinks(app, references, historyPath, file, taskPath, id);
         return assertUnchanged;
       },
-      partialError: (path) => new TaskEditError(partial(path)),
+      partialError: (path) => new TaskEditError(HISTORY_COPY.archiveSaved(path, conflict)),
     }));
     if (updated && !hasOtherCandidateLinks && await app.vault.read(source) === updated.markdown && !requiresRefresh()) {
       const { markdown, row } = updated;
@@ -299,7 +338,7 @@ async function transferOne(
 
   let recorded: Awaited<ReturnType<typeof recordInHistory>>;
   try {
-    recorded = await recordInHistory(app, index, references, historyPath, file, owner.path, id);
+    recorded = await recordInHistory(app, index, references, historyPath, file, owner.path, selected.title, id);
   } catch (error) {
     if (alreadyArchived) throw error;
     const reason = error instanceof TaskEditError ? error.message : failed;

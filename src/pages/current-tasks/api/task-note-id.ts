@@ -1,11 +1,12 @@
 import { getFrontMatterInfo, parseYaml, type TFile, type Vault } from "obsidian";
 import { regex, string } from "zod/mini";
-import { isRecord } from "../../../shared/lib";
-import { TASK_ID_FIELD } from "../model/current-tasks.constants";
+import { isRecord, isString } from "../../../shared/lib";
+import { TASK_ID_FIELD, TASK_ID_PATTERN } from "../model/current-tasks.constants";
 import { periodDateSchema } from "../model/period-properties";
-import { TASK_COMPLETED_DATE } from "../model/task-completion";
+import { TASK_COMPLETED_DATE, TASK_COMPLETION_NAME, TASK_COMPLETION_TITLE } from "../model/task-completion";
 import { TaskEditError } from "../model/task-edit";
-import { TASK_DATE_YEAR_ZERO_PREFIX, TASK_ID_PATTERN } from "./constants";
+import { matchesCompletedTaskId } from "./completed-folder";
+import { TASK_DATE_YEAR_ZERO_PREFIX } from "./constants";
 
 const taskIdSchema = string().check(regex(TASK_ID_PATTERN));
 
@@ -15,10 +16,17 @@ function taskPropertiesFromMarkdown(markdown: string) {
   try {
     const properties: unknown = parseYaml(frontmatter);
     if (!isRecord(properties)) return;
-    const { [TASK_ID_FIELD]: id, [TASK_COMPLETED_DATE]: completedAt } = properties;
+    const {
+      [TASK_ID_FIELD]: id, [TASK_COMPLETED_DATE]: completedAt,
+      [TASK_COMPLETION_NAME]: completionName, [TASK_COMPLETION_TITLE]: completionTitle,
+    } = properties;
     const { data } = periodDateSchema.safeParse(completedAt);
     const completionDate = data?.startsWith(TASK_DATE_YEAR_ZERO_PREFIX) ? undefined : data;
-    return { id: taskIdSchema.safeParse(id).data, completedAt: completionDate };
+    return {
+      id: taskIdSchema.safeParse(id).data, completedAt: completionDate,
+      completionName: isString(completionName) ? completionName : undefined,
+      completionTitle: isString(completionTitle) ? completionTitle : undefined,
+    };
   } catch {
     //TODO: Некорректный YAML не содержит подтверждённого ID задачи.
   }
@@ -33,6 +41,7 @@ export async function readTaskProperties(vault: Vault, file: TFile) {
 }
 
 export async function verifyTaskNote(vault: Vault, path: string, id: string | undefined, message: string) {
+  if (!matchesCompletedTaskId(path, id)) throw new TaskEditError(message);
   const file = vault.getFileByPath(path);
   if (!file) throw new TaskEditError(message);
   const { stat: { mtime, size } } = file;
@@ -44,9 +53,10 @@ export async function verifyTaskNote(vault: Vault, path: string, id: string | un
     if (!isSameFile || !isSameVersion) throw new TaskEditError(message);
   };
 
-  if (await readTaskId(vault, file) !== id) throw new TaskEditError(message);
+  const markdown = await vault.read(file);
+  if (taskPropertiesFromMarkdown(markdown)?.id !== id) throw new TaskEditError(message);
   assertUnchanged();
-  return { file, assertUnchanged };
+  return { file, markdown, assertUnchanged };
 }
 
 export async function readCachedTaskProperties(vault: Vault, file: TFile) {

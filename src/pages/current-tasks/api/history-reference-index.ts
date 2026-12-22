@@ -1,10 +1,14 @@
 import type { App, TFile } from "obsidian";
 import { parseHistoryDocument, type HistoryDocument, type HistoryInsertion } from "../model/task-history";
+import { completedTaskIdAt } from "./completed-folder";
 import { resolveHistoryFile } from "./read-task-history";
 import { taskLinkName } from "./task-file-move-links";
 
 type LinkedRecord = { links: string[]; dates: Set<string> };
-type References = { linked: Map<TFile, LinkedRecord>; names: Set<string>; anchors: Map<string, number>; document?: HistoryDocument };
+type References = {
+  linked: Map<TFile, LinkedRecord>; names: Set<string>; canonicalIds: Map<string, number>;
+  anchors: Map<string, number>; document?: HistoryDocument;
+};
 export type HistoryAddition = { target: TFile; links: string[]; recordedDate?: string; insertion: HistoryInsertion };
 type HistoryIndexEntry = { file: TFile; markdown: string; references: References };
 
@@ -12,12 +16,18 @@ export function createHistoryReferenceIndex(app: App, path: string) {
   let latest: HistoryIndexEntry | undefined;
   let revision = 0;
 
+  function rememberLink({ names, canonicalIds }: References, link: string) {
+    names.add(taskLinkName(link));
+    const id = completedTaskIdAt(link);
+    if (id) canonicalIds.set(id, (canonicalIds.get(id) ?? 0) + 1);
+  }
+
   function indexDocument(document: HistoryDocument, anchors = new Map<string, number>()): References {
-    const references: References = { linked: new Map(), names: new Set(), anchors, document };
+    const references: References = { linked: new Map(), names: new Set(), canonicalIds: new Map(), anchors, document };
     for (const { reference, recordedCompletionDate } of document.rows) {
       if (!reference) continue;
       const { link } = reference;
-      references.names.add(taskLinkName(link));
+      rememberLink(references, link);
       const target = resolveHistoryFile(app, path, link);
       if (!target) continue;
       const record = references.linked.get(target) ?? { links: [], dates: new Set<string>() };
@@ -57,7 +67,7 @@ export function createHistoryReferenceIndex(app: App, path: string) {
       }
       if (anchor !== undefined) anchors.set(section, anchor);
       if (document) return remember(file, markdown, indexDocument(document, anchors));
-      links.forEach((link) => references.names.add(taskLinkName(link)));
+      links.forEach((link) => rememberLink(references, link));
       references.linked.set(target, { links, dates: new Set(recordedDate ? [recordedDate] : []) });
       return remember(file, markdown, { ...references, document: undefined });
     },

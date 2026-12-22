@@ -9,7 +9,9 @@ import {
 } from "./constants";
 import { historyMarkdownContext, isEscaped, maskRange } from "./markdown-context";
 
-export type HistoryReference = { link: string; raw: string; target: string; offset: number; targetOffset: number; isAngleLink?: boolean };
+export type HistoryReference = {
+  link: string; raw: string; target: string; offset: number; targetOffset: number; isAngleLink?: boolean; hasExplicitTitle: boolean;
+};
 export type HistoryRow = {
   line: number; title: string; reference?: HistoryReference; project?: string; projectReference?: HistoryReference;
   historyMonth?: string; historyDay?: string; recordedCompletionDate?: string;
@@ -37,7 +39,7 @@ function markdownReference(node: Extract<PhrasingContent, { type: "link" }>, mar
     //TODO: Сохраняем адрес с буквальным процентом.
   }
   const targetOffset = close + destination[0].length - target.length - (anglePath === undefined ? 0 : 1);
-  return { title, reference: { link, raw, target, offset: start, targetOffset, isAngleLink: anglePath !== undefined } };
+  return { title, reference: { link, raw, target, offset: start, targetOffset, isAngleLink: anglePath !== undefined, hasExplicitTitle: true } };
 }
 
 function wikiReference(markdown: string, source: string, from: number, to: number): InlineReference | undefined {
@@ -48,7 +50,10 @@ function wikiReference(markdown: string, source: string, from: number, to: numbe
     const offset = from + match.index;
     if (isEscaped(markdown, offset) || raw !== markdown.slice(offset, offset + raw.length)) continue;
     const title = alias ?? noteName(target);
-    return { title, reference: { link: target.trim(), raw, target, offset, targetOffset: offset + 2 } };
+    return {
+      title,
+      reference: { link: target.trim(), raw, target, offset, targetOffset: offset + 2, hasExplicitTitle: Boolean(alias?.trim()) },
+    };
   }
 }
 

@@ -11,6 +11,8 @@ import { HISTORY_UNKNOWN_PROJECT } from "../model/task-history/constants";
 import { isTodayGroup } from "../model/task-group";
 import { readCachedTaskProperties } from "./task-note-id";
 import { emojiForProject } from "./project-emojis";
+import { completedTaskIdAt } from "./completed-folder";
+import { isLinkToTaskPath } from "./task-file-move-links";
 
 export function taskHistoryPath(sourcePath: string) {
   const parent = vaultParentPath(sourcePath);
@@ -63,10 +65,16 @@ export async function readHistoryGroups(
   const projectGroups = groups.filter((group) => !isTodayGroup(group));
   const rows = await Promise.all(parsed.map(async (row) => {
     const { reference, project, projectReference, line, title, historyMonth, historyDay, recordedCompletionDate } = row;
-    const linked = resolveHistoryFile(app, historyPath, reference?.link) ??
+    const candidate = resolveHistoryFile(app, historyPath, reference?.link) ??
       (reference ? pendingLinks.get(reference.raw) ?? undefined : undefined);
-    if (linked) onRelatedPath(linked.path);
-    else if (reference) onMissingLink?.(reference.link);
+    const linkId = completedTaskIdAt(reference?.link);
+    const expectedId = linkId ?? completedTaskIdAt(candidate?.path);
+    const taskProperties = candidate ? await read(candidate) : undefined;
+    const isMatchingPath = !linkId || Boolean(candidate && reference && isLinkToTaskPath(reference.link, candidate.path));
+    const isMatchingId = !expectedId || taskProperties?.id === expectedId;
+    const linked = isMatchingPath && isMatchingId ? candidate : undefined;
+    if (candidate) onRelatedPath(candidate.path);
+    if (!linked && reference) onMissingLink?.(reference.link);
     const projectFile = resolveHistoryFile(app, historyPath, projectReference?.link);
     if (projectFile) onRelatedPath(projectFile.path);
     else if (projectReference) onMissingLink?.(projectReference.link);
@@ -81,11 +89,11 @@ export async function readHistoryGroups(
     const notePath = currentProject?.notePath ?? projectFile?.path;
     const projectTitle = currentProject?.title ?? (projectFile && noteName(projectFile.path)) ?? project ?? folder;
     const { subpath } = reference ? parseLinktext(reference.link) : {};
-    const taskProperties = linked ? await read(linked) : undefined;
     const task: LinkedTask = {
       line, title, completed: true,
       link: linked ? `${linked.path}${subpath ?? EMPTY_STRING}` : reference?.link, notePath: linked?.path, projectPath: notePath,
-      id: taskProperties?.id, completedAt: recordedCompletionDate ?? taskProperties?.completedAt,
+      id: expectedId ?? taskProperties?.id,
+      completedAt: recordedCompletionDate ?? (linked ? taskProperties?.completedAt : undefined),
       isCompletionRecorded: recordedCompletionDate !== undefined,
     };
     const iconPath = notePath ?? folder;

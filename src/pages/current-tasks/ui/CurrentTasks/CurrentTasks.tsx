@@ -13,7 +13,7 @@ import { TaskTransferDialog, type RequestTransferTask } from "../dialogs/TaskTra
 import type { ViewPreferences } from "../../model/view-preferences";
 import type { ArchiveReceipt, ArchiveSelection, ArchiveTask } from "../../model/task-archive";
 import { TaskHistoryDialog } from "../dialogs/TaskHistoryDialog";
-import type { HistorySelection, MoveToHistory, RequestTaskHistory } from "../../model/task-history";
+import type { CleanCompleted, HistorySelection, MoveToHistory, RequestTaskHistory } from "../../model/task-history";
 import type { SetCompleted } from "../../model/task-completion";
 import type { CreateTask } from "../../model/task-create";
 import { isDuplicateTitleTaken, type DuplicateSelection, type DuplicateTask } from "../../model/task-duplicate";
@@ -57,7 +57,7 @@ function focusCreatedTask(control: HTMLButtonElement, path: string, selector?: s
 export function CurrentTasks({
   title, state, preferences: { get, subscribe, setCompletedVisible, setProjectsCollapsed }, scrollContainer, onChangePeriod,
   onOpenNote, onOpenSource, onSetCompleted, onMoveTask, onReorderTask, onReorderProject, onCreateTask, onRenameTask, onTransferTask, onArchiveTask,
-  onCopyTaskPath, onDuplicateTask, onDisbandToday, onMoveToHistory, isStatisticsOpen, statisticsReturnScroll, onOpenStatistics,
+  onCopyTaskPath, onDuplicateTask, onDisbandToday, onMoveToHistory, onCleanCompleted, isStatisticsOpen, statisticsReturnScroll, onOpenStatistics,
   isHistoryOpen, historyReturnScroll, historyPeriod, historyPosition, onOpenHistory, onBackFromHistory, onChangeHistoryPeriod, onOpenHistoryNote,
 }: {
   title: string;
@@ -90,6 +90,7 @@ export function CurrentTasks({
   onDuplicateTask?: DuplicateTask;
   onDisbandToday?: DisbandToday;
   onMoveToHistory?: MoveToHistory;
+  onCleanCompleted?: CleanCompleted;
 }) {
   const { showCompleted: isCompletedVisible, collapsedProjects } = useSyncExternalStore(subscribe, get, get);
   const [createProject, setCreateProject] = useState<CreateTaskProject>();
@@ -342,6 +343,7 @@ export function CurrentTasks({
           onChangePeriod={onChangeHistoryPeriod}
           onOpenNote={onOpenHistoryNote}
           onBack={onBackFromHistory}
+          onCleanCompleted={onCleanCompleted}
         />}
       </div>
       <div id={statisticsId} hidden={!isStatisticsOpen}>
@@ -366,7 +368,7 @@ export function CurrentTasks({
         <TaskArchiveDialog selection={archiveSelection} archiveTask={onArchiveTask} onClose={closeArchiveDialog} />
       )}
       {historySelection && (
-        <TaskHistoryDialog task={historySelection.task} moveToHistory={onMoveToHistory} onClose={() => setHistorySelection(undefined)} />
+        <TaskHistoryDialog task={historySelection.task} onConfirm={onMoveToHistory} onClose={() => setHistorySelection(undefined)} />
       )}
       {isDisbandDialogOpen && (
         <DisbandTodayDialog disbandToday={onDisbandToday} onClose={() => setIsDisbandDialogOpen(false)} />

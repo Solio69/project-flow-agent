@@ -4,12 +4,21 @@ const draftTitle = "Черновик";
 const renamedDraftTitle = "Правки к черновику";
 const draftLink = `${draftFolder}/${draftTitle}`;
 const renamedDraftLink = `${draftFolder}/${renamedDraftTitle}`;
+const completedPath = `Мастерская/archive/completed/${taskId}.md`;
+const taskBody = "Рабочая подборка";
+const legacySibling = "Мастерская/archive/Другая заметка.md";
+const editedAlias = "Моё название";
+const foreignId = "tsk_foreign";
 
 export const taskNoteMarkdown = `---\nid: ${taskId}\n---\n`;
 export const completionArchiveCase = {
+  completedPath,
+  secondCompletedPath: "Мастерская/archive/completed/tsk_replaced.md",
   nestedPath: "Мастерская/work/Подборка/Черновик.md",
   rootPath: "Черновик.md",
-  body: `${taskNoteMarkdown}\nРабочая подборка\n`,
+  body: `${taskNoteMarkdown}\n${taskBody}\n`,
+  taskBody,
+  doubleExtensionPath: `${draftLink}.md.md`,
   archivedWithoutOrigin: /исходную папку/u,
   secondArchivedPath: "Мастерская/archive/Вторая задача.md",
   occupied: /уже есть файл/u,
@@ -18,6 +27,50 @@ export const completionArchiveCase = {
   cleanupFailed: /отметка снята.*очистить свойства/iu,
   writeFailure: "Синтетический отказ после записи свойств",
 };
+export const completionSafetyCases = {
+  projectArchive: "Блог/archive",
+  projectHeading: "## [[Блог/Блог|Контент]]",
+  projectCompletedFolder: "Блог/archive/completed",
+  movedCompletedPath: `Блог/archive/completed/${taskId}.md`,
+  legacySibling,
+  withLegacySibling: (text) => `${text}\n- [x] [[${legacySibling}|Другая заметка]]\n`,
+  foreignMarkdown: `---\nid: ${foreignId}\n---\nЧужая задача\n`,
+  foreignId,
+  editedAlias,
+  aliasSuffix: `|${editedAlias}`,
+  historyLink: `Мастерская/archive/completed/${taskId}`,
+  historyShortLink: taskId,
+  historyProjectLink: "Мастерская/Мастерская",
+  legacyMoveMessage: /уже в архиве/u,
+  systemTrashMessage: /системн.*корзин/u,
+  completedWikiWithoutAlias: /\|Черновик(?=\]\])/u,
+  completedRow: /^-[ \t]+\[x\].*$/mu,
+  currentRowVariants: [
+    ({ notePath, title }) => `  - [x] [[${notePath}|${title}]]`,
+    ({ notePath, title }) => `- [ ] [${title}](<${notePath}>)`,
+  ],
+};
+export function moveCompletedRowToBlog(markdown, notePath) {
+  const { projectHeading, movedCompletedPath, completedRow } = completionSafetyCases;
+  const [row] = markdown.match(completedRow);
+  const moved = row.replace(notePath, movedCompletedPath);
+  return markdown.replace(completedRow, "").replace(projectHeading, `${projectHeading}\r\n${moved}`);
+}
+
+export const systemTrashCase = {
+  stagedPrefix: /^\.pfa-trash-[0-9a-f-]{36}-/u,
+  stagedPath: /«([^»]+)»/u,
+  maxWindowsPath: 259,
+  maxNameBytes: 255,
+  withBom: (markdown) => `\uFEFF${markdown}`,
+  alreadyTrashed: /уже в системной корзине/u,
+};
+const longTrashPrefix = "A".repeat(95);
+export const longTrashNameCases = [
+  { stem: `${longTrashPrefix}😀${"я".repeat(70)}`, expected: `${longTrashPrefix}😀${"я".repeat(52)}.md` },
+  { stem: `${"A".repeat(203)}👩‍💻${"B".repeat(20)}`, expected: `${"A".repeat(203)}.md` },
+  { stem: `${"я".repeat(180)}😀${"B".repeat(16)}`, expected: `${"я".repeat(180)}.md`, base: `D:/${"A".repeat(23)}` },
+];
 export const statisticsButton = /<button(?=[^>]*aria-label="Статистика")(?![^>]*(?:aria-disabled="true"|disabled=""))[^>]*>/u;
 export const statisticsNavigation = {
   heading: /<h2[^>]*>Статистика<\/h2>/u,

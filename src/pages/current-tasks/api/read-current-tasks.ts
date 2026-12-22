@@ -12,6 +12,7 @@ import { findSource } from "./source-note";
 import { readCachedTaskProperties } from "./task-note-id";
 import { HISTORY_COPY } from "../model/task-history";
 import { readHistoryGroups } from "./read-task-history";
+import { matchesCompletedTaskId } from "./completed-folder";
 
 const { missingProjectNote, missingTaskNote, invalidTaskId, unknownTaskProject } = DIAGNOSTIC_COPY;
 type ReadTasksOptions = {
@@ -69,6 +70,10 @@ export async function readCurrentTasks(
     const isCurrentFormat = format === TASKS_FORMAT.properties;
     if (isCurrentFormat || isCompleted) {
       const properties = await readProperties(vault, file);
+      if (!matchesCompletedTaskId(link, properties?.id) || !matchesCompletedTaskId(path, properties?.id)) {
+        diagnostics.push({ line, message: invalidTaskId });
+        return task;
+      }
       if (properties?.completedAt) linked.completedAt = properties.completedAt;
       linked.id = properties?.id;
       if (isCurrentFormat) {

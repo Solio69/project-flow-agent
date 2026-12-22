@@ -1,6 +1,7 @@
 import type { TFile, Vault } from "obsidian";
 import { HISTORY_COPY } from "../model/task-history";
 import { TaskEditError } from "../model/task-edit";
+import { matchesCompletedTaskId } from "./completed-folder";
 import { readTaskProperties } from "./task-note-id";
 
 type Version = { path: string; mtime: number; size: number };
@@ -51,7 +52,7 @@ export function createHistoryFileIndex(vault: Vault) {
     },
     async verify(path: string, id?: string) {
       const file = vault.getFileByPath(path);
-      if (!file) throw new TaskEditError(HISTORY_COPY.missingTask);
+      if (!file || !matchesCompletedTaskId(path, id)) throw new TaskEditError(HISTORY_COPY.missingTask);
       const { version, properties } = entryFor(file);
       const assertUnchanged = () => {
         if (!isCurrent(file, version)) throw new TaskEditError(HISTORY_COPY.missingTask);

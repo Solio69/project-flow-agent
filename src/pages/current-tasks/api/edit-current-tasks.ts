@@ -1,15 +1,17 @@
 import type { App, TFile } from "obsidian";
 import { resolveLink } from "../../../shared/api/obsidian";
 import { isString } from "../../../shared/lib";
-import { VAULT_PATH_SEPARATOR, vaultParentPath } from "../../../shared/lib/note-path";
+import { MARKDOWN_EXTENSION_PATTERN, noteName, VAULT_PATH_SEPARATOR, vaultParentPath } from "../../../shared/lib/note-path";
 import type { LinkedTaskGroup, TasksSnapshot } from "../model/linked-tasks";
 import { projectFolder } from "../model/project-folder";
 import { PROJECT_ARCHIVE } from "../model/task-archive";
 import {
-  completeTodayRow, INVALID_COMPLETION_ORIGIN_SEGMENT, TASK_COMPLETION_COPY, updateCompletionMark,
+  completeTodayRow, COMPLETED_FOLDER_SUFFIX, GENERATED_COMPLETION_ALIAS, INVALID_COMPLETION_ALIAS,
+  INVALID_COMPLETION_FILENAME, INVALID_COMPLETION_ORIGIN_SEGMENT,
+  TASK_COMPLETION_COPY, updateCompletionMark,
 } from "../model/task-completion";
-import { PROJECT_INBOX, TASK_CREATE_COPY } from "../model/task-create";
-import { TASK_EDIT_COPY, TaskEditError, type EditableTask } from "../model/task-edit";
+import { PROJECT_INBOX, TASK_CREATE_COPY, taskFilename } from "../model/task-create";
+import { assertTaskLinkPath, TASK_EDIT_COPY, taskRowHasAlias, TaskEditError, type EditableTask } from "../model/task-edit";
 import { isTodayGroup } from "../model/task-group";
 import { moveTaskRow, PROJECT_WORK, TASK_MOVE_COPY } from "../model/task-move";
 import { localToday } from "../model/task-period";
@@ -17,15 +19,16 @@ import { reorderTaskRow } from "../model/task-reorder";
 import { assertCurrentSource, requireSource } from "./source-note";
 import { resolveProjectFolder } from "./resolve-project-folder";
 import { moveTaskFileAndUpdateList, taskFilePathIn } from "./task-file-move";
-import { prepareCompletionProperties, readCompletionProperties, writeCompletionProperties } from "./task-completion-properties";
+import { prepareCompletionProperties, readCompletionProperties, withCompletionRollback, writeCompletionProperties } from "./task-completion-properties";
 import { readTaskId, verifyTaskNote } from "./task-note-id";
+import { completedTaskIdAt, ensureCompletedFolder } from "./completed-folder";
 
 const { conflict, taskChanged, duplicateTask } = TASK_EDIT_COPY;
 const { activeTaskRequired, projectSection, todaySection, workMissing, failed, partial } = TASK_MOVE_COPY;
 const { inboxMissing } = TASK_CREATE_COPY;
 const {
   projectMissing: completionProjectMissing, originMissing, folderMissing, failed: completionFailed,
-  partial: completionPartial, cleanupFailed, rollbackFailed,
+  partial: completionPartial, cleanupFailed,
 } = TASK_COMPLETION_COPY;
 
 function completionOrigin(origin: unknown) {
@@ -37,22 +40,29 @@ function completionOrigin(origin: unknown) {
   return origin;
 }
 
+function originalCompletionName(name: unknown) {
+  if (!isString(name) || !MARKDOWN_EXTENSION_PATTERN.test(name) || INVALID_COMPLETION_FILENAME.test(name))
+    throw new TaskEditError(originMissing);
+  assertTaskLinkPath(name);
+  return name;
+}
+
 export async function setTaskCompletion(
   app: App,
   snapshot: TasksSnapshot,
   task: EditableTask,
-  completed: boolean,
+  isCompleting: boolean,
 ) {
-  if (task.completed === completed) return;
+  const { id, notePath, title, line, completed: isCompleted } = task;
+  if (isCompleted === isCompleting) return;
   const { vault } = app;
-  const { id, notePath } = task;
-  const { groups, sourcePath } = snapshot;
-  const isCompletingToday = completed && groups.some((group) => isTodayGroup(group) && group.tasks.includes(task));
+  const { groups, sourcePath, sourceMarkdown } = snapshot;
+  const isCompletingToday = isCompleting && groups.some((group) => isTodayGroup(group) && group.tasks.includes(task));
   const destinationProject = isCompletingToday
     ? findProjectGroup(groups, sourcePath, notePath, ({ notePath: path }) => path)
     : undefined;
   const destinationFile = destinationProject && resolveMoveProject(app, snapshot, notePath, destinationProject);
-  const date = completed ? localToday() : undefined;
+  const date = isCompleting ? localToday() : undefined;
   const project = projectFolder(notePath, sourcePath);
   const currentFolder = vaultParentPath(notePath);
   const sourceFolder = vaultParentPath(sourcePath);
@@ -66,7 +76,7 @@ export async function setTaskCompletion(
   assertUnchanged();
   let taskPath = notePath;
 
-  if (!completed && !isArchived) {
+  if (!isCompleting && !isArchived) {
     await writeTaskEdit(app, snapshot, task, (markdown) => updateCompletionMark(markdown, task, false), assertUnchanged);
   } else {
     if (!projectPath || !archive || !currentFolder) throw new TaskEditError(completionProjectMissing);
@@ -74,20 +84,36 @@ export async function setTaskCompletion(
       ? completionOrigin(properties.origin)
       : currentFolder.slice(projectPath.length + VAULT_PATH_SEPARATOR.length);
     const originFolder = origin ? `${projectPath}${VAULT_PATH_SEPARATOR}${origin}` : projectPath;
-    const target = completed ? archive : originFolder;
-    const targetFolder = vault.getFolderByPath(target);
-    if (!targetFolder) throw new TaskEditError(folderMissing(target));
     const source = requireSource(app, sourcePath);
-    taskPath = taskFilePathIn(target, notePath);
     const assertTaskEdit = await prepareTaskEdit(app, snapshot, task, true);
+    if (await vault.read(source) !== sourceMarkdown) throw new TaskEditError(conflict);
+    assertUnchanged();
+    assertTaskEdit();
+    const currentName = notePath.slice(currentFolder.length + VAULT_PATH_SEPARATOR.length);
+    const isInCompletedFolder = currentFolder === `${projectPath}${COMPLETED_FOLDER_SUFFIX}`;
+    if (isInCompletedFolder && completedTaskIdAt(notePath) !== id) throw new TaskEditError(taskChanged);
+    const originalName = isInCompletedFolder ? originalCompletionName(properties.name) : currentName;
+    if (INVALID_COMPLETION_ALIAS.test(title)) throw new TaskEditError(taskChanged);
+    const targetName = isCompleting ? taskFilename(id) : originalName;
+    const targetFolder = isCompleting ? await ensureCompletedFolder(vault, archive) : vault.getFolderByPath(originFolder);
+    if (!targetFolder) throw new TaskEditError(folderMissing(originFolder));
+    const { path: target } = targetFolder;
+    taskPath = taskFilePathIn(target, targetName);
+    const isAliasGenerated = isInCompletedFolder
+      ? properties.aliasOrigin === GENERATED_COMPLETION_ALIAS
+      : !taskRowHasAlias(sourceMarkdown, line);
+    const aliasOrigin = isAliasGenerated ? GENERATED_COMPLETION_ALIAS : undefined;
+    const isOriginalTitle = title === noteName(originalName);
+    const restoredAlias = isAliasGenerated && isOriginalTitle ? null : undefined;
     const propertyUpdate = date
-      ? prepareCompletionProperties(app, file, notePath, id, properties, { date, origin })
+      ? prepareCompletionProperties(app, file, notePath, id, properties, { date, origin, name: originalName, title, aliasOrigin })
       : undefined;
-    try {
-      await moveTaskFileAndUpdateList(app, snapshot, task, {
+    await withCompletionRollback(propertyUpdate, () =>
+      moveTaskFileAndUpdateList(app, snapshot, task, {
         taskPath,
         source,
         isListUpdateOnly: taskPath === notePath,
+        alias: isCompleting ? title : restoredAlias,
         restoreOnFailure: true,
         prepareFile: propertyUpdate?.write,
         assertCurrent: (isSelectedFileChanged) => {
@@ -100,22 +126,13 @@ export async function setTaskCompletion(
         },
         editList: (markdown, row) => destinationProject
           ? completeTodayRow(markdown, row, destinationProject.line)
-          : updateCompletionMark(markdown, row, completed),
+          : updateCompletionMark(markdown, row, isCompleting),
         failedMessage: completionFailed,
         partialError: (path) => new TaskEditError(completionPartial(path)),
-      });
-    } catch (error) {
-      if (!isArchived && propertyUpdate) {
-        try {
-          await propertyUpdate.restoreAtOriginalPath();
-        } catch {
-          throw new TaskEditError(rollbackFailed(file.path));
-        }
-      }
-      throw error;
-    }
+      }),
+    );
   }
-  if (completed) return;
+  if (isCompleting) return;
   try {
     await writeCompletionProperties(app, file, taskPath, id, properties);
   } catch {

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { noteName } from "../../../../../shared/lib/note-path";
 import { TaskNameDialog, type TaskNameProject } from "../TaskNameDialog";
+import { isCompletedTaskStoredById } from "../../../model/task-completion";
 import type { EditableTask } from "../../../model/task-edit";
 import { TASK_RENAME_COPY, TASK_RENAME_ICON, TASK_RENAME_TITLE, type RenameTask } from "../../../model/task-rename";
 
@@ -14,7 +15,8 @@ export function RenameTaskDialog({ selection: { task, project, sourceMarkdown },
   renameTask?: RenameTask;
   onClose: () => void;
 }) {
-  const { notePath } = task;
+  const { notePath, title } = task;
+  const initialTitle = isCompletedTaskStoredById(task) ? title : noteName(notePath);
   const [confirmedSource, setConfirmedSource] = useState(sourceMarkdown);
   const save = renameTask ? async (title: string) => {
     const result = await renameTask({ title, task, sourceMarkdown: confirmedSource });
@@ -30,7 +32,7 @@ export function RenameTaskDialog({ selection: { task, project, sourceMarkdown },
       project={project}
       heading={TASK_RENAME_TITLE}
       icon={TASK_RENAME_ICON}
-      initialTitle={noteName(notePath)}
+      initialTitle={initialTitle}
       failedMessage={failed}
       save={save}
       onClose={onClose}

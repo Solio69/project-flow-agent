@@ -9,6 +9,7 @@ import {
 import { assertCurrentSource } from "./source-note";
 import { captureTaskLinkChanges, isLinkToTaskPath, matchesTaskFile } from "./task-file-move-links";
 import { readTaskId } from "./task-note-id";
+import { matchesCompletedTaskId } from "./completed-folder";
 
 const { conflict, duplicateTask, taskChanged } = TASK_EDIT_COPY;
 const { occupiedPath } = TASK_CREATE_COPY;
@@ -22,6 +23,7 @@ type FileMovePlan = {
   restoreOnFailure?: boolean;
   prepareFile?: () => Promise<() => void>;
   isPreviousLinkCandidate?: (link: string) => boolean;
+  alias?: string | null;
   editList: (markdown: string, task: TaskRow) => string;
   failedMessage: string;
   partialError: (taskPath: string) => TaskEditError;
@@ -77,14 +79,15 @@ export async function moveTaskFileAndUpdateList(
   { id, notePath, link: originalLink }: Omit<EditableTask, "id"> & { id?: string },
   {
     taskPath, source, assertCurrent, isListUpdateOnly, isMissingRowAllowed = false, restoreOnFailure = false,
-    prepareFile, isPreviousLinkCandidate, editList, failedMessage, partialError,
+    prepareFile, isPreviousLinkCandidate, alias, editList, failedMessage, partialError,
   }: FileMovePlan,
 ) {
   const { sourcePath, sourceMarkdown, groups } = snapshot;
   const { vault, fileManager } = app;
   const currentPath = isListUpdateOnly ? taskPath : notePath;
   const file = vault.getFileByPath(currentPath);
-  if (!file || !MARKDOWN_EXTENSION_PATTERN.test(currentPath)) throw new TaskEditError(taskChanged);
+  if (!file || !MARKDOWN_EXTENSION_PATTERN.test(currentPath) ||
+      !matchesCompletedTaskId(currentPath, id) || !matchesCompletedTaskId(taskPath, id)) throw new TaskEditError(taskChanged);
   const rows = groups.flatMap(({ tasks }) => tasks).filter(({ id: rowId, notePath: rowPath, link }) => {
     const isKnownRow = (id !== undefined && rowId === id) || rowPath === currentPath;
     const isExpectedLinkAfterMove = isListUpdateOnly && Boolean(link && isExpectedTaskLink(link, originalLink, taskPath));
@@ -112,7 +115,7 @@ export async function moveTaskFileAndUpdateList(
   const isExpectedUnresolvedLink = isListUpdateOnly && !linked && isExpectedTaskLink(link, originalLink, taskPath);
   if (linked !== file && !isExpectedUnresolvedLink) throw new TaskEditError(taskChanged);
   if (!isListUpdateOnly && vault.getAbstractFileByPath(taskPath)) throw new TaskEditError(occupiedPath);
-  const prepared = rewriteTaskLink(sourceMarkdown, row, taskPath);
+  const prepared = rewriteTaskLink(sourceMarkdown, row, taskPath, alias);
   const hasOnlyTaskLinkChanges = captureTaskLinkChanges(app, sourcePath, sourceMarkdown, new Set([file]), isPreviousLinkCandidate);
   const referenceMatchesFile = (link: string) => matchesTaskFile(app, sourcePath, link, file);
   const isAtPath = (path: string) => file.path === path && vault.getFileByPath(path) === file;
@@ -145,7 +148,7 @@ export async function moveTaskFileAndUpdateList(
       if (isListChanged && !hasOnlyTaskLinkChanges(current)) throw new TaskEditError(conflict);
       const currentRow = rowAfterFileMove(app, sourcePath, current, row, file, isListChanged);
       if (isListChanged) {
-        const { markdown, task } = rewriteTaskLink(current, currentRow, taskPath);
+        const { markdown, task } = rewriteTaskLink(current, currentRow, taskPath, alias);
         nextMarkdown = editList(markdown, task);
       }
       return nextMarkdown;
@@ -153,7 +156,10 @@ export async function moveTaskFileAndUpdateList(
     if (saved !== nextMarkdown) throw new TaskEditError(conflict);
     return taskPath;
   } catch (error) {
-    if (isListUpdateOnly && restoreOnFailure) throw error;
+    if (isListUpdateOnly && restoreOnFailure) {
+      if (isAtPath(taskPath) && await vault.read(source).catch(() => undefined) === nextMarkdown) return taskPath;
+      throw error;
+    }
     if (!isAtPath(taskPath)) {
       const { path } = file;
       if (restoreOnFailure && path !== notePath && isAtPath(path)) throw partialError(path);

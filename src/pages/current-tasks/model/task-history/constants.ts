@@ -2,14 +2,7 @@ export const TASK_HISTORY_FILE = "История задач.md";
 export const HISTORY_COPY = {
   action: "Перенести в историю",
   bulkAction: "Перенести выполненные в историю",
-  bulkTitle: "Перенести выполненные в историю?",
-  singleTitle: "Перенести задачу в историю?",
-  bulkDetail: "Выполненные задачи из обоих списков будут перенесены в историю.",
-  singleDetail: (title: string) => `«${title}» будет перенесена в историю.`,
-  submit: "Перенести",
-  progress: "Перенос…",
   success: (count: number) => `Перенесено в историю: ${count}.`,
-  remaining: "Остались в текущих задачах",
   missingOwner: "Не удалось подтвердить проект задачи.",
   missingTask: "Не удалось подтвердить выполненную строку и её файл.",
   historyChanged: "История изменилась или недоступна. Повторите перенос.",
@@ -25,6 +18,9 @@ export const HISTORY_COPY = {
   statisticsUnavailable: "История задач недоступна. Статистика по двум источникам не рассчитана.",
   readLog: "Project Flow Agent: чтение истории задач",
   transferLog: "Project Flow Agent: перенос задачи в историю",
+  clean: "Очистить выполненные",
+  cleanSuccess: (count: number) => `Файлов перемещено в системную корзину: ${count}.`,
+  cleanFailed: "Не удалось очистить выполненные задачи.",
 } as const;
 export const HISTORY_ICON = "archive";
 export const HISTORY_NO_DATE = "Без даты выполнения";

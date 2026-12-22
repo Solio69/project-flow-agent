@@ -30,7 +30,8 @@ import type { SetCompleted } from "../model/task-completion";
 import { PartialTaskCreation, TASK_CREATE_COPY, type CreateTask, type CreatedTaskReceipt, type CreateTaskResult } from "../model/task-create";
 import { DUPLICATE_TASK_COPY, type DuplicateTask } from "../model/task-duplicate";
 import { isEditableList, TaskEditError } from "../model/task-edit";
-import { HISTORY_COPY, type MoveToHistory } from "../model/task-history";
+import { HISTORY_COPY, type CleanCompleted, type MoveToHistory } from "../model/task-history";
+import { cleanCompleted } from "../api/clean-completed";
 import { DISBAND_TODAY_COPY, type DisbandToday, type MoveTask } from "../model/task-move";
 import { NOTE_PATH_COPY, type CopyTaskPath } from "../model/task-note-path";
 import { PERIOD_WRITE_COPY, type ChangePeriod, type PeriodChangeResult } from "../model/task-period";
@@ -73,6 +74,7 @@ type TaskEditHandlers = {
   onTransferTask?: TransferTask;
   onArchiveTask?: ArchiveTask;
   onMoveToHistory?: MoveToHistory;
+  onCleanCompleted?: CleanCompleted;
   onDuplicateTask?: DuplicateTask;
 };
 
@@ -384,6 +386,18 @@ export class CurrentTasksView extends ItemView {
         const result = await this.withTaskEdit(state, () => transferCompletedToHistory(this.app, document, selection));
         if (result?.moved && !result.failures.length) new Notice(HISTORY_COPY.success(result.moved));
         return result ?? { moved: 0, failures: [{ title: selection?.title ?? HISTORY_COPY.bulkAction, message: busy }] };
+      },
+      onCleanCompleted: async () => {
+        const result = await this.withTaskEdit(state, async () => {
+          try {
+            const cleanup = await cleanCompleted(this.app);
+            if (!cleanup.failures.length) new Notice(HISTORY_COPY.cleanSuccess(cleanup.moved));
+            return cleanup;
+          } catch (error) {
+            return { moved: 0, failures: [{ title: HISTORY_COPY.clean, message: error instanceof TaskEditError ? error.message : HISTORY_COPY.cleanFailed }] };
+          }
+        });
+        return result ?? { moved: 0, failures: [{ title: HISTORY_COPY.clean, message: busy }] };
       },
       onSetCompleted: (task, completed) => this.runTaskEdit(
         state, () => setTaskCompletion(this.app, document, task, completed), completionLog, completionFailed,

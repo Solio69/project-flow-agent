@@ -36,7 +36,19 @@ const legacy = `# История задач\n\n${legacyPeriod}\r\n\r\n### Ста
 const hiddenLink = `- [x] ${archiveLink}\n`;
 const codeFence = "```";
 const backtick = "`";
-const recordedSection = `## ${dated.slice(0, 7)}\n\n### ${dated}\n\n#### [[${projectPath}]]\n`;
+const recordedHeadings = (date) => `## ${date.slice(0, 7)}\n\n### ${date}\n\n#### [[${projectPath}]]\n`;
+const recordedSection = recordedHeadings(dated);
+export const recordedTask = ({ completedAt, notePath, title }) =>
+  `${recordedHeadings(completedAt)}- [x] [[${notePath}|${title}]]\n`;
+export const historyScreen = (markup) => markup.split('class="pfa-task-history"')[1];
+export const historyCleanupCase = {
+  charts: (markup) => markup.split('class="pfa-stats-charts"')[1]?.split("</section></div>")[0],
+  fullBar: 'class="pfa-stats-fill" style="width:100%"',
+  unrelatedPath: "Мастерская/archive/completed/Документ.md",
+  taskRows: /class="pfa-history-task"/gu,
+  draftLink: /<a [^>]+>Черновик<\/a>/u,
+  twoCompleted: /2 из 2 задач выполнено/u,
+};
 const formattedAlias = `[[${archiveTaskCase.taskPath}|_Черновик_]]`;
 export const historyDateConflictCase = {
   original: `${recordedSection}- [x] ${archiveLink}\n`,

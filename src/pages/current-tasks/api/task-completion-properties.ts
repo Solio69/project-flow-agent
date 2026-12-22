@@ -1,23 +1,31 @@
 import { getFrontMatterInfo, parseYaml, type App, type TFile } from "obsidian";
 import { isRecord } from "../../../shared/lib";
 import { TASK_ID_FIELD } from "../model/current-tasks.constants";
-import { TASK_COMPLETED_DATE, TASK_COMPLETION_ORIGIN } from "../model/task-completion";
+import {
+  TASK_COMPLETED_DATE, TASK_COMPLETION_ALIAS_ORIGIN, TASK_COMPLETION_COPY, TASK_COMPLETION_NAME,
+  TASK_COMPLETION_ORIGIN, TASK_COMPLETION_TITLE,
+} from "../model/task-completion";
 import { TASK_EDIT_COPY, TaskEditError } from "../model/task-edit";
 import { verifyTaskNote } from "./task-note-id";
 
-type CompletionProperties = { date?: unknown; origin?: unknown };
-type CompletedTaskLocation = { date: string; origin: string };
+type CompletionProperties = { date?: unknown; origin?: unknown; name?: unknown; title?: unknown; aliasOrigin?: unknown };
 const { taskChanged } = TASK_EDIT_COPY;
+const { rollbackFailed } = TASK_COMPLETION_COPY;
 
 function completionProperties(properties: Record<string, unknown>): CompletionProperties {
-  const { [TASK_COMPLETED_DATE]: date, [TASK_COMPLETION_ORIGIN]: origin } = properties;
-  return { date, origin };
+  const {
+    [TASK_COMPLETED_DATE]: date, [TASK_COMPLETION_ORIGIN]: origin,
+    [TASK_COMPLETION_NAME]: name, [TASK_COMPLETION_TITLE]: title,
+    [TASK_COMPLETION_ALIAS_ORIGIN]: aliasOrigin,
+  } = properties;
+  return { date, origin, name, title, aliasOrigin };
 }
 
 function areCompletionPropertiesEqual(
-  { date, origin }: CompletionProperties, { date: expectedDate, origin: expectedOrigin }: CompletionProperties,
+  { date, origin, name, title, aliasOrigin }: CompletionProperties, expected: CompletionProperties,
 ) {
-  return Object.is(date, expectedDate) && Object.is(origin, expectedOrigin);
+  return Object.is(date, expected.date) && Object.is(origin, expected.origin) &&
+    Object.is(name, expected.name) && Object.is(title, expected.title) && Object.is(aliasOrigin, expected.aliasOrigin);
 }
 
 function updateProperty(properties: Record<string, unknown>, key: string, value: unknown) {
@@ -43,7 +51,7 @@ export async function writeCompletionProperties(
   next: CompletionProperties = {},
   onWrite?: () => void,
 ) {
-  const { date: nextDate, origin: nextOrigin } = next;
+  const { date: nextDate, origin: nextOrigin, name, title, aliasOrigin } = next;
   if (areCompletionPropertiesEqual(expected, next)) return;
   await fileManager.processFrontMatter(file, (properties) => {
     const isSameTask = file.path === path && vault.getFileByPath(path) === file && properties[TASK_ID_FIELD] === id;
@@ -54,11 +62,14 @@ export async function writeCompletionProperties(
     onWrite?.();
     updateProperty(properties, TASK_COMPLETED_DATE, nextDate);
     updateProperty(properties, TASK_COMPLETION_ORIGIN, nextOrigin);
+    updateProperty(properties, TASK_COMPLETION_NAME, name);
+    updateProperty(properties, TASK_COMPLETION_TITLE, title);
+    updateProperty(properties, TASK_COMPLETION_ALIAS_ORIGIN, aliasOrigin);
   });
 }
 
 export function prepareCompletionProperties(
-  app: App, file: TFile, path: string, id: string, previous: CompletionProperties, next: CompletedTaskLocation,
+  app: App, file: TFile, path: string, id: string, previous: CompletionProperties, next: CompletionProperties,
 ) {
   let isWriteStarted = false;
 
@@ -74,7 +85,22 @@ export function prepareCompletionProperties(
     },
     async restoreAtOriginalPath() {
       if (!isWriteStarted || file.path !== path || app.vault.getFileByPath(path) !== file) return;
-      await writeCompletionProperties(app, file, path, id, next, previous);
+      try {
+        await writeCompletionProperties(app, file, path, id, next, previous);
+      } catch {
+        throw new TaskEditError(rollbackFailed(file.path));
+      }
     },
   };
+}
+
+export async function withCompletionRollback<T>(
+  update: ReturnType<typeof prepareCompletionProperties> | undefined, perform: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await perform();
+  } catch (error) {
+    await update?.restoreAtOriginalPath();
+    throw error;
+  }
 }
