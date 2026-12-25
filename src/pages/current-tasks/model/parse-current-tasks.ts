@@ -16,6 +16,7 @@ import {
   TASK_LINKS_PATTERN,
   TASK_PATTERN,
   TODAY_HEADING,
+  TODAY_HEADINGS,
   TRAILING_HEADING_MARKERS_PATTERN,
   UNCHECKED_MARK,
   WIKI_LINK_ALIAS_SEPARATOR,
@@ -23,6 +24,8 @@ import {
 } from "./parse-current-tasks.constants";
 import { periodDateSchema, readPeriodProperties, writablePeriodProperties } from "./period-properties";
 import { maskObsidianComments } from "./task-history/markdown-context";
+import { readTaskIdComment } from "./task-completion/task-id-comment";
+import { TASK_ID_COMMENT_PATTERN } from "./task-completion/constants";
 import type {
   ActionDiagnostic, CurrentTask, CurrentTaskGroup, CurrentTasksDocument, TaskPeriod, TasksFormat,
 } from "./types";
@@ -128,8 +131,11 @@ function readTask(
     return;
   }
 
-  const [, mark, text] = row;
+  const [, mark, contents] = row;
+  const completionId = readTaskIdComment(contents);
+  const text = completionId ? contents.replace(TASK_ID_COMMENT_PATTERN, EMPTY_STRING).trimEnd() : contents;
   const task: CurrentTask = { line, title: text, completed: mark !== UNCHECKED_MARK };
+  if (completionId !== undefined) task.completionId = completionId;
   const links = Array.from(text.matchAll(TASK_LINKS_PATTERN));
   const [firstLink] = links;
   const [rawLink, linkContents] = firstLink ?? [];
@@ -184,10 +190,10 @@ export function parseCurrentTasks(markdown: string): CurrentTasksDocument {
       const label = headingText.replace(TRAILING_HEADING_MARKERS_PATTERN, "").trim();
       const projectLink = PROJECT_LINK_PATTERN.exec(label);
       const project = projectLink && wikiLink(projectLink[1]);
-      const isToday = label === TODAY_HEADING;
+      const isToday = TODAY_HEADINGS.has(label);
       const kind = isToday ? TASK_GROUP_KIND.today : TASK_GROUP_KIND.project;
       if (isToday || project) {
-        group = { kind, line, title: project?.title ?? label, link: project?.link, tasks: [] };
+        group = { kind, line, title: project?.title ?? TODAY_HEADING, link: project?.link, tasks: [] };
         groups.push(group);
       } else if (hasWikiLinkDelimiter(label)) {
         diagnostics.push({ line, message: invalidProjectHeading });

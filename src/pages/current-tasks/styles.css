@@ -2,6 +2,7 @@
 @import "./ui/TaskStatistics/TaskStatistics.css";
 @import "./ui/TaskHistory/TaskHistory.css";
 @import "./ui/dialogs/TaskNameDialog/TaskNameDialog.css";
+@import "./ui/dialogs/CreateTaskDialog/SessionOptions/SessionOptions.css";
 @import "./ui/TasksToolbar/TasksToolbar.css";
 @import "./ui/BackToTop/BackToTop.css";
 @import "./ui/PeriodControl/PeriodControl.css";

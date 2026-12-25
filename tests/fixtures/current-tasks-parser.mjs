@@ -28,13 +28,13 @@ export const legacyFormat = {
 export const propertiesFormat = {
   markdown: [
     "---", "period_start: '2028-02-28'", "period_end: 2028-02-29", "---", "",
-    "## Сегодня", "- [ ] [[Проекты/Проект А/project inbox/Проверка]]",
+    "## В работе", "- [ ] [[Проекты/Проект А/project inbox/Проверка]]",
     "## [[Проект А]]", "- [x] [[Проекты/Проект А/project inbox/Подготовка]]",
   ].join("\n"),
   expected: {
     format: "properties",
     period: { start: "2028-02-28", end: "2028-02-29" },
-    groups: [["today", "Сегодня"], ["project", "Проект А"]],
+    groups: [["today", "В работе"], ["project", "Проект А"]],
     diagnostics: noDiagnostics,
   },
 };
@@ -74,7 +74,7 @@ export const aliasedProjectHeading = {
   expected: { title: "Творчество", link: "Мастерская/Мастерская" },
 };
 export const blankLegacyPeriod = {
-  missingHeading: "## Сегодня\n- [ ] [[Тест]]",
-  invalidHeading: "**Период планирования**: неизвестно\n## Сегодня\n- [ ] [[Тест]]",
-  unclosedProperties: "---\nperiod_start: 2026-11-23\nperiod_end: 2026-11-29\n## Сегодня\n- [ ] [[Тест]]",
+  missingHeading: "## В работе\n- [ ] [[Тест]]",
+  invalidHeading: "**Период планирования**: неизвестно\n## В работе\n- [ ] [[Тест]]",
+  unclosedProperties: "---\nperiod_start: 2026-11-23\nperiod_end: 2026-11-29\n## В работе\n- [ ] [[Тест]]",
 };

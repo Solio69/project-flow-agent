@@ -24,7 +24,7 @@ import type { ReorderTask } from "../../model/task-reorder";
 import type { ReorderProject } from "../../model/project-reorder";
 import type { DisbandToday, MoveTask } from "../../model/task-move";
 import type { ChangePeriod } from "../../model/task-period";
-import type { RenameTask } from "../../model/task-rename";
+import { editableTaskTitle, type RenameTask } from "../../model/task-rename";
 import type { TransferReceipt, TransferSelection, TransferTask } from "../../model/task-transfer";
 import { isKindReady, taskReadStatus, type CurrentTasksState } from "../../model/view-state";
 import type { TaskPeriod } from "../../model/types";
@@ -120,6 +120,16 @@ export function CurrentTasks({
   const sourceNote = { title, link: sourcePath, notePath: sourcePath };
   const isListHidden = isHistoryOpen || isStatisticsOpen;
   const hiddenListScrollTop = isHistoryOpen ? historyReturnScroll : isStatisticsOpen ? statisticsReturnScroll : undefined;
+
+  useLayoutEffect(() => {
+    const selected = historySelection?.task;
+    if (!isReady || !selected || selected.isHistoryTransferPending) return;
+    const { id, notePath, title } = selected;
+    const isPending = state.document.groups.some(({ tasks }) => tasks.some((task) =>
+      task.isHistoryTransferPending && task.id === id && task.notePath === notePath && task.title === title));
+    if (isPending) setHistorySelection({ task: { ...selected, isHistoryTransferPending: true } });
+  }, [historySelection, isReady, state]);
+
   useLayoutEffect(() => {
     const previous = previousSubpage.current;
     previousSubpage.current = isHistoryOpen ? HISTORY_SCREEN : isStatisticsOpen ? STATISTICS_SCREEN : undefined;
@@ -248,7 +258,9 @@ export function CurrentTasks({
     const createCopy: CreateTask | undefined = onDuplicateTask
       ? ({ title }) => onDuplicateTask({ task, title })
       : undefined;
-    const isTitleTaken = (title: string) => isReady && isDuplicateTitleTaken(state.document.groups, path, title);
+    const inputTitle = (title: string) => editableTaskTitle(task, title);
+    const isTitleTaken = (title: string) => isReady && [title, inputTitle(title)]
+      .some((value) => isDuplicateTitleTaken(state.document.groups, path, value));
 
     function handleDuplicateClose(taskPath?: string) {
       setDuplicateFocus({ ...focus, taskPath });
@@ -259,7 +271,7 @@ export function CurrentTasks({
       <CreateTaskDialog
         project={project}
         createTask={createCopy}
-        duplicate={{ initialTitle: task.title, isTitleTaken }}
+        duplicate={{ initialTitle: task.title, isTitleTaken, inputTitle }}
         onClose={handleDuplicateClose}
       />
     );
@@ -355,7 +367,12 @@ export function CurrentTasks({
         )}
       </div>
       {createProject && (
-        <CreateTaskDialog project={createProject} createTask={onCreateTask} onClose={closeCreateDialog} />
+        <CreateTaskDialog
+          project={createProject}
+          period={isReady ? state.document.period : undefined}
+          createTask={onCreateTask}
+          onClose={closeCreateDialog}
+        />
       )}
       {renderDuplicateDialog()}
       {renameSelection && (

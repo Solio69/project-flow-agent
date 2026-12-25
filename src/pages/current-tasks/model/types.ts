@@ -11,6 +11,7 @@ export interface ActionDiagnostic {
 }
 
 export interface CurrentTask extends TaskCompletionState {
+  completionId?: string | null;
   line: number;
   title: string;
   link?: string;

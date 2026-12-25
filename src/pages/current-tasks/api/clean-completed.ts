@@ -5,12 +5,14 @@ import { isString } from "../../../shared/lib";
 import { vaultParentPath } from "../../../shared/lib/note-path";
 import { COMPLETED_FOLDER_SUFFIX } from "../model/task-completion";
 import { HISTORY_COPY, parseTaskHistory, type HistoryFailure } from "../model/task-history";
+import { CURRENT_TASK_ID_MARKERS } from "../model/task-history/constants";
 import { TASK_LINKS_PATTERN, WIKI_LINK_ALIAS_SEPARATOR } from "../model/parse-current-tasks.constants";
 import { isEditableList, TASK_EDIT_COPY, TaskEditError } from "../model/task-edit";
-import { completedTaskIdAt } from "./completed-folder";
+import { isCompletedTaskPath, isReusableCompletedPath, matchesCompletedTaskId } from "./completed-folder";
+import { historyTaskId } from "./history-task-identity";
 import { readCurrentTasks } from "./read-current-tasks";
 import { resolveHistoryFile, taskHistoryPath } from "./read-task-history";
-import { assertCurrentSource, requireSource } from "./source-note";
+import { assertCurrentSource, findSource } from "./source-note";
 import { readCompletionProperties } from "./task-completion-properties";
 import { isLinkToTaskPath, matchesTaskFile } from "./task-file-move-links";
 import { readTaskId, verifyTaskNote } from "./task-note-id";
@@ -40,52 +42,77 @@ export async function cleanCompleted(app: App) {
   const { vault } = app;
   const failures: HistoryFailure[] = [];
   let moved = 0;
-  const snapshot = await readCurrentTasks(app, () => {}, { includesHistory: false });
-  if (!snapshot || !isEditableList(snapshot)) throw new TaskEditError(conflict);
-  const { sourcePath, sourceMarkdown, groups } = snapshot;
-  const source = requireSource(app, sourcePath);
+  const source = findSource(app);
+  if (!source) throw new TaskEditError(conflict);
+  const { path: sourcePath } = source;
   const historyPath = taskHistoryPath(sourcePath);
   const history = vault.getFileByPath(historyPath);
-  if (!history) return { moved, failures };
-  const markdown = await vault.read(history);
+  const markdown = history ? await vault.read(history) : undefined;
+  const snapshot = await readCurrentTasks(app, () => {}, { includesHistory: false });
+  if (!snapshot || snapshot.sourcePath !== sourcePath || !isEditableList(snapshot)) throw new TaskEditError(conflict);
+  assertCurrentSource(app, source, sourcePath);
+  if (vault.getFileByPath(historyPath) !== history) throw new TaskEditError(historyChanged);
+  if (!history || markdown === undefined) return { moved, failures };
+  if (await vault.read(history) !== markdown) throw new TaskEditError(historyChanged);
+  const { sourceMarkdown, groups } = snapshot;
   const currentTasks = groups.flatMap(({ tasks }) => tasks);
+  const currentMarkerIds = new Set(Array.from(sourceMarkdown.matchAll(CURRENT_TASK_ID_MARKERS), ([, id]) => id));
   const wikiLinks = Array.from(sourceMarkdown.matchAll(TASK_LINKS_PATTERN), ([, contents]) =>
     contents.split(WIKI_LINK_ALIAS_SEPARATOR, 1)[0].trim());
   const currentLinks = [...new Set([...wikiLinks, ...markdownLinks(fromMarkdown(sourceMarkdown))])];
   const isReferencedInCurrent = (file: TFile, path: string, id: string) =>
-    currentTasks.some((task) => task.id === id || task.notePath === path) ||
+    currentMarkerIds.has(id) || currentTasks.some((task) => task.id === id || task.notePath === path) ||
     currentLinks.some((link) => isLinkToTaskPath(link, path) || matchesTaskFile(app, sourcePath, link, file));
   const rows = parseTaskHistory(markdown);
   const countsById = new Map<string, number>();
   const countsByFile = new Map<TFile, number>();
+  const filesWithInvalidMarkers = new Set<TFile>();
+  const unmarkedFilesById = new Map<string, Set<TFile>>();
   const legacyNotes = new Map<string, { file: TFile; path: string; mtime: number; size: number; id?: string }>();
-  for (const { reference } of rows) {
+  for (const row of rows) {
+    const { reference, taskId } = row;
     if (!reference) continue;
     const { link } = reference;
     const linked = resolveHistoryFile(app, historyPath, link);
-    let id = completedTaskIdAt(link);
-    if (!id && linked) {
+    const recordedId = historyTaskId(row);
+    const ids = new Set<string>();
+    if (recordedId) ids.add(recordedId);
+    if (taskId) ids.add(taskId);
+    const isReusable = linked && isReusableCompletedPath(linked.path);
+    if (linked && isReusable && recordedId === null) filesWithInvalidMarkers.add(linked);
+    if (linked && (!recordedId || (!isReusable && !isCompletedTaskPath(link)))) {
       let verified = legacyNotes.get(link);
       if (!verified) {
         const { path, stat: { mtime, size } } = linked;
         verified = { file: linked, path, mtime, size, id: await readTaskId(vault, linked) };
         legacyNotes.set(link, verified);
       }
-      id = verified.id;
+      if (verified.id && isReusable) {
+        const files = unmarkedFilesById.get(verified.id) ?? new Set<TFile>();
+        files.add(linked);
+        unmarkedFilesById.set(verified.id, files);
+      } else if (verified.id) ids.add(verified.id);
     }
-    if (id) countsById.set(id, (countsById.get(id) ?? 0) + 1);
-    if (linked) countsByFile.set(linked, (countsByFile.get(linked) ?? 0) + 1);
+    for (const id of ids) countsById.set(id, (countsById.get(id) ?? 0) + 1);
+    if (linked && !isReusable) countsByFile.set(linked, (countsByFile.get(linked) ?? 0) + 1);
   }
 
-  for (const { title, reference, projectReference, recordedCompletionDate } of rows) {
-    if (!recordedCompletionDate || !reference?.hasExplicitTitle) continue;
+  for (const row of rows) {
+    const { title, reference, projectReference, recordedCompletionDate, taskId } = row;
+    if (!recordedCompletionDate || !reference || (taskId === undefined && !reference.hasExplicitTitle)) continue;
     const { link } = reference;
-    const id = completedTaskIdAt(link);
+    const id = historyTaskId(row);
     if (!id || countsById.get(id) !== 1) continue;
     const file = resolveExactHistoryFile(app, historyPath, link);
     const project = resolveExactHistoryFile(app, historyPath, projectReference?.link);
-    if (!file || !project || countsByFile.get(file) !== 1) continue;
+    if (!file || !project || filesWithInvalidMarkers.has(file)) continue;
     const { path } = file;
+    const isReusable = isReusableCompletedPath(path);
+    if (!isReusable && countsByFile.get(file) !== 1) continue;
+    const unmarked = unmarkedFilesById.get(id);
+    const hasUnmarkedDuplicate = unmarked && unmarked.size > (isReusable && unmarked.has(file) ? 1 : 0);
+    if (hasUnmarkedDuplicate) continue;
+    if (!isCompletedTaskPath(path) || !matchesCompletedTaskId(path, id)) continue;
     const { path: projectPath } = project;
     const folder = vaultParentPath(projectPath);
     if (!folder) continue;
@@ -96,7 +123,7 @@ export async function cleanCompleted(app: App) {
       const { file: verified, markdown: taskMarkdown, assertUnchanged } = await verifyTaskNote(vault, path, id, taskChanged);
       if (verified !== file) throw new TaskEditError(taskChanged);
       const properties = await readCompletionProperties(app, file);
-      if (!isString(properties.title) || properties.date !== recordedCompletionDate) continue;
+      if (properties.date !== recordedCompletionDate || (taskId === undefined && !isString(properties.title))) continue;
       const { stat: { mtime: sourceMtime, size: sourceSize } } = source;
       const { stat: { mtime: historyMtime, size: historySize } } = history;
       const verifyRecords = async () => {
@@ -109,9 +136,10 @@ export async function cleanCompleted(app: App) {
           if (vault.getFileByPath(historyPath) !== history || vault.getFileByPath(projectPath) !== project ||
               history.stat.mtime !== historyMtime || history.stat.size !== historySize)
             throw new TaskEditError(historyChanged);
-          for (const [link, { file, path, mtime, size }] of legacyNotes) {
-            if (resolveHistoryFile(app, historyPath, link) !== file || file.path !== path ||
-                file.stat.mtime !== mtime || file.stat.size !== size) throw new TaskEditError(historyChanged);
+          for (const [link, { file: legacyFile, path, mtime, size }] of legacyNotes) {
+            if (isReusable && legacyFile === file) continue;
+            if (resolveHistoryFile(app, historyPath, link) !== legacyFile || legacyFile.path !== path ||
+                legacyFile.stat.mtime !== mtime || legacyFile.stat.size !== size) throw new TaskEditError(historyChanged);
           }
         };
         assertRecords();

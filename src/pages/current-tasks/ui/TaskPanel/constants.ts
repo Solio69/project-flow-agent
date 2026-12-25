@@ -1,7 +1,8 @@
 import { SPACE } from "../../../../shared/lib";
+import { TODAY_HEADING } from "../../model/parse-current-tasks.constants";
 
 export const COPY = {
-  emptyToday: "На сегодня пока нет задач",
+  emptyToday: `${TODAY_HEADING} пока нет задач`,
   emptyProject: "На этот период задач нет",
   allTasksCompleted: "Все задачи выполнены",
   collapse: "Свернуть список проекта",

@@ -122,8 +122,8 @@ export class CurrentTasksView extends ItemView {
   private stopWatching?: () => void;
   private relatedPaths = new Set<string>();
   private readingPaths?: ReadonlySet<string>;
-  private missingHistoryTargets = new Set<string>();
-  private readingHistoryTargets?: ReadonlySet<string>;
+  private missingTargets = new Set<string>();
+  private readingTargets?: ReadonlySet<string>;
   private revision = 0;
   private isEditInFlight = false;
   private readonly pendingDuplicates = new Map<string, CreatedTaskReceipt>();
@@ -203,7 +203,7 @@ export class CurrentTasksView extends ItemView {
       () => { if (!this.isEditInFlight) void this.refresh(); },
       (path) => {
         const name = noteName(path)?.toLowerCase();
-        return Boolean(name && (this.missingHistoryTargets.has(name) || this.readingHistoryTargets?.has(name)));
+        return Boolean(name && (this.missingTargets.has(name) || this.readingTargets?.has(name)));
       },
     );
     await this.refresh();
@@ -215,8 +215,8 @@ export class CurrentTasksView extends ItemView {
     this.stopWatching = undefined;
     this.relatedPaths.clear();
     this.readingPaths = undefined;
-    this.missingHistoryTargets.clear();
-    this.readingHistoryTargets = undefined;
+    this.missingTargets.clear();
+    this.readingTargets = undefined;
     this.root?.unmount();
     this.root = undefined;
   }
@@ -224,15 +224,15 @@ export class CurrentTasksView extends ItemView {
   private async refresh(): Promise<void> {
     const revision = ++this.revision;
     const readingPaths = new Set<string>();
-    const readingHistoryTargets = new Set<string>();
+    const readingTargets = new Set<string>();
     this.readingPaths = readingPaths;
-    this.readingHistoryTargets = readingHistoryTargets;
+    this.readingTargets = readingTargets;
     let state: CurrentTasksState;
     try {
       const document = await readCurrentTasks(this.app, (path) => { readingPaths.add(path); }, {
-        onMissingHistoryLink: (link) => {
+        onMissingLink: (link) => {
           const name = noteName(link)?.toLowerCase();
-          if (name) readingHistoryTargets.add(name);
+          if (name) readingTargets.add(name);
         },
       });
       state = document ? { kind: ready, document } : { kind: errorState, message: sourceMissing };
@@ -244,8 +244,8 @@ export class CurrentTasksView extends ItemView {
     if (revision !== this.revision || !this.root) return;
     this.relatedPaths = readingPaths;
     this.readingPaths = undefined;
-    this.missingHistoryTargets = readingHistoryTargets;
-    this.readingHistoryTargets = undefined;
+    this.missingTargets = readingTargets;
+    this.readingTargets = undefined;
     if (isKindReady(state)) {
       const { groups } = state.document;
       void this.preferences.migrateCollapsedProjects(groups);
@@ -291,7 +291,9 @@ export class CurrentTasksView extends ItemView {
       } : undefined;
       if (position) this.historyNoteExit = position;
       try {
-        await this.openNote(() => openLinkedNote(this.app, this.leaf, taskHistoryPath(sourcePath), link, forceNewTab, true));
+        const entry = state.document.historyGroups?.flatMap(({ tasks }) => tasks)
+          .find((task) => task.link === link && (origin ? task.line === origin.line : task.notePath));
+        await this.openNote(() => openLinkedNote(this.app, this.leaf, taskHistoryPath(sourcePath), link, forceNewTab, entry));
       } finally {
         if (this.historyNoteExit === position) this.historyNoteExit = undefined;
       }

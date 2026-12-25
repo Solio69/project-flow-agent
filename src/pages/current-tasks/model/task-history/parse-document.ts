@@ -1,7 +1,7 @@
 import type { List, Nodes, PhrasingContent } from "mdast";
-import { EMPTY_STRING } from "../../../../shared/lib";
 import { noteName } from "../../../../shared/lib/note-path";
 import { periodDateSchema } from "../period-properties";
+import { readTaskIdComment } from "../task-completion";
 import {
   HISTORY_CHECKBOX, HISTORY_EXTERNAL_LINK, HISTORY_HEADING, HISTORY_ISO_HEADING, HISTORY_LINE_BREAK,
   HISTORY_LINK_ESCAPE, HISTORY_MARKDOWN_DESTINATION, HISTORY_MONTH_HEADING, HISTORY_WIKI_LINK,
@@ -14,6 +14,7 @@ export type HistoryReference = {
 };
 export type HistoryRow = {
   line: number; title: string; reference?: HistoryReference; project?: string; projectReference?: HistoryReference;
+  taskId?: string | null;
   historyMonth?: string; historyDay?: string; recordedCompletionDate?: string;
   rootLine?: { start: number; end: number; next: number };
 };
@@ -84,6 +85,23 @@ function inlineReference(nodes: readonly PhrasingContent[], markdown: string, so
   return wikiReference(markdown, source, cursor, endOfInline);
 }
 
+function inlineTaskId(nodes: readonly PhrasingContent[], reference: HistoryReference, line: number, source: string) {
+  const linkEnd = reference.offset + reference.raw.length;
+  let taskId: string | null | undefined;
+  for (const child of nodes) {
+    if (child.type !== "html") continue;
+    const { position, value } = child;
+    if (position?.start.line !== line || position.end.line !== line) continue;
+    const { start, end } = position;
+    if (start.offset === undefined || start.offset < linkEnd || source.slice(start.offset, end.offset) !== value) continue;
+    const id = readTaskIdComment(value);
+    if (id === undefined) continue;
+    if (taskId !== undefined || source.slice(linkEnd, start.offset).trim()) return null;
+    taskId = id;
+  }
+  return taskId;
+}
+
 function containsDefinition(node: Nodes): boolean {
   return node.type === "definition" || ("children" in node && node.children.some(containsDefinition));
 }
@@ -136,6 +154,7 @@ export function parseHistoryDocument(markdown: string) {
           const task = text.slice(checkbox.length).trim();
           const link = paragraph.type === "paragraph" ? inlineReference(paragraph.children, markdown, source, taskStart) : undefined;
           const { title, reference } = link ?? {};
+          const taskId = reference && inlineTaskId(paragraph.children, reference, line, source);
           let rootLine: HistoryRow["rootLine"];
           if (isRoot && item.position?.end.line === line && item.position.start.column === 1 && reference) {
             const start = item.position.start.offset ?? 0;
@@ -147,7 +166,7 @@ export function parseHistoryDocument(markdown: string) {
             if (separator?.index === 0) singleLineRootItems.set(reference.offset, next);
           }
           if (task || reference) rows.push({
-            line, title: title ?? task, reference, project, projectReference,
+            line, title: title ?? task, reference, project, projectReference, taskId,
             historyMonth: explicitMonth ?? legacyMonth, historyDay: dayHeading?.date,
             recordedCompletionDate: explicitMonth ? dayHeading?.date : undefined, rootLine,
           });

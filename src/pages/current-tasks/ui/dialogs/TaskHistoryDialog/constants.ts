@@ -1,7 +1,7 @@
 import { TASK_ARCHIVE_ICON } from "../../../model/task-archive";
 import { HISTORY_COPY, HISTORY_ICON } from "../../../model/task-history";
 
-const { success, failed, cleanSuccess, cleanFailed } = HISTORY_COPY;
+const { success, failed, cleanSuccess, cleanFailed, finishTransfer } = HISTORY_COPY;
 
 const TRANSFER_ACTION = {
   icon: HISTORY_ICON,
@@ -22,6 +22,13 @@ export const singleTransferDialog = (title: string) => ({
   ...TRANSFER_ACTION,
   title: "Перенести задачу в историю?",
   detail: `«${title}» будет перенесена в историю.`,
+});
+
+export const finishTransferDialog = (title: string) => ({
+  ...TRANSFER_ACTION,
+  title: `${finishTransfer}?`,
+  detail: `«${title}» уже в истории. После проверки записи задача исчезнет из текущего списка.`,
+  submit: finishTransfer,
 });
 
 export const CLEANUP_DIALOG = {

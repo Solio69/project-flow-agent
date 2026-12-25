@@ -8,6 +8,7 @@ import { isTodayGroup } from "../model/task-group";
 import { describeTaskProjects } from "../model/task-projects";
 import { isTaskNotePath } from "../model/task-note-path";
 import { matchesCompletedTaskId } from "./completed-folder";
+import { protectTaskHistory } from "./history-mutation-guard";
 import { assertCurrentSource, requireSource } from "./source-note";
 import { verifyTaskNote } from "./task-note-id";
 import { trashSystem } from "./trash-system";
@@ -46,6 +47,7 @@ export async function archiveCurrentTask(app: App, snapshot: TasksSnapshot, { ta
   const group = groups.find(({ tasks }) => tasks.includes(selected));
   if (!group || (!isTodayGroup(group) && group.notePath !== owner.path)) throw new TaskEditError(projectMissing);
   const next = archiveListRow(sourceMarkdown, { line: selected.line, link });
+  const historyGuard = await protectTaskHistory(app, snapshot, task);
 
   let removedFile: TFile | undefined;
   if (!pending) {
@@ -53,8 +55,10 @@ export async function archiveCurrentTask(app: App, snapshot: TasksSnapshot, { ta
     const verifyRecords = async () => {
       const { stat: { mtime, size } } = source;
       if (await vault.read(source) !== sourceMarkdown) throw new TaskEditError(conflict);
+      await historyGuard?.verifyCurrent();
       const assertRecords = () => {
         assertCurrentSource(app, source, sourcePath);
+        historyGuard?.assertCurrent();
         if (source.stat.mtime !== mtime || source.stat.size !== size) throw new TaskEditError(conflict);
         if (resolveLink(app, sourcePath, projectLink).file !== projectFile || projectFile.path !== owner.path)
           throw new TaskEditError(projectMissing);

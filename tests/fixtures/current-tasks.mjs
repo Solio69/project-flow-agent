@@ -35,7 +35,7 @@ function taskFile(path) {
 
 function parseTaskFrontmatter(text) {
   const pairs = [...text.matchAll(/^(\w+): (.*)$/gm)].map(([, key, value]) =>
-    [key, value.startsWith('"') ? JSON.parse(value) : value]);
+    [key, value.startsWith('"') ? JSON.parse(value) : key === "recurring" && value === "true" ? true : value]);
   return Object.fromEntries(pairs);
 }
 
@@ -94,7 +94,7 @@ export async function createCurrentTasksFixture({
     projectLinkDestination: projectNote,
     beforeReadSource: undefined,
     afterReadTask: undefined,
-    afterCachedTaskRead: undefined,
+    afterTaskSnapshot: undefined,
     beforeCheckPath: undefined,
     beforeProcess: undefined,
     unindexedPaths: [],
@@ -259,6 +259,7 @@ export async function createCurrentTasksFixture({
   };
 
   const stagedTrash = new Map();
+  const stagedSessions = new Map();
   const vault = {
     configDir: ".obsidian",
     adapter: Object.assign(new FileSystemAdapter(), {
@@ -284,7 +285,7 @@ export async function createCurrentTasksFixture({
       async exists(path) {
         await controls.beforeCheckPath?.(path);
         const comparable = path.toLowerCase();
-        return stagedTrash.has(path) || Boolean(vault.getAbstractFileByPath(path)) ||
+        return stagedTrash.has(path) || stagedSessions.has(path) || Boolean(vault.getAbstractFileByPath(path)) ||
           controls.unindexedPaths.some((entry) => entry.toLowerCase() === comparable);
       },
       async rename(path, destination) {
@@ -310,16 +311,23 @@ export async function createCurrentTasksFixture({
       },
       async copy(path, destination) {
         assert.equal(vault.getAbstractFileByPath(destination), null);
-        const { markdown } = stagedTrash.get(path);
+        const markdown = stagedTrash.get(path)?.markdown ?? stagedSessions.get(path);
+        assert.notEqual(markdown, undefined);
         await vault.create(destination, markdown);
         emit("create", vault.getFileByPath(destination));
       },
       async remove(path) {
-        assert.ok(stagedTrash.delete(path));
+        assert.ok(stagedTrash.delete(path) || stagedSessions.delete(path));
+      },
+      async write(path, markdown) {
+        assert.equal(stagedSessions.has(path), false);
+        stagedSessions.set(path, markdown);
       },
       async read(path) {
         const staged = stagedTrash.get(path);
         if (staged) return staged.markdown;
+        const session = stagedSessions.get(path);
+        if (session !== undefined) return session;
         const file = vault.getFileByPath(path);
         if (file) return vault.read(file);
         assert.equal(path, ".obsidian/plugins/obsidian-icon-folder/data.json");
@@ -350,6 +358,22 @@ export async function createCurrentTasksFixture({
       createdNotes.set(path, { file, markdown });
       return file;
     },
+    async rename(file, path) {
+      if (controls.renameFailure) throw new Error("Filesystem rejected rename");
+      assert.equal(vault.getAbstractFileByPath(path), null);
+      const { path: previous } = file;
+      const entry = createdNotes.get(previous);
+      if (entry) {
+        createdNotes.delete(previous);
+        createdNotes.set(path, entry);
+      } else {
+        relatedNotes.delete(previous);
+        relatedNotes.set(path, file);
+      }
+      file.path = path;
+      renames.push(path);
+      emit("rename", file, previous);
+    },
     async createFolder(path) {
       assert.equal(this.getAbstractFileByPath(path), null);
       const folder = { path, children: [] };
@@ -360,7 +384,7 @@ export async function createCurrentTasksFixture({
       controls.onRead?.(file);
       const taskText = createdNotes.get(file.path)?.markdown ?? readTaskNote(file);
       if (taskText !== undefined) {
-        await controls.afterCachedTaskRead?.(file);
+        await controls.afterTaskSnapshot?.(file);
         return taskText;
       }
       const pending = controls.nextRead;
@@ -369,8 +393,14 @@ export async function createCurrentTasksFixture({
     },
     async read(file) {
       controls.onRead?.(file);
-      if (file === source || file === renamedSource) await controls.beforeReadSource?.();
+      if (file === source || file === renamedSource) {
+        await controls.beforeReadSource?.();
+        const pending = controls.nextRead;
+        controls.nextRead = undefined;
+        if (pending) return pending;
+      }
       const markdown = createdNotes.get(file.path)?.markdown ?? readTaskNote(file) ?? controls.markdown;
+      await controls.afterTaskSnapshot?.(file);
       if (file === note) await controls.afterReadTask?.();
       return markdown;
     },
@@ -517,20 +547,8 @@ export async function createCurrentTasksFixture({
       await controls.afterFrontmatter?.();
     },
     async renameFile(file, path) {
-      if (controls.renameFailure) throw new Error("Filesystem rejected rename");
-      assert.equal(vault.getAbstractFileByPath(path), null);
       const { path: previous } = file;
-      const entry = createdNotes.get(previous);
-      if (entry) {
-        createdNotes.delete(previous);
-        createdNotes.set(path, entry);
-      } else {
-        relatedNotes.delete(previous);
-        relatedNotes.set(path, file);
-      }
-      file.path = path;
-      renames.push(path);
-      emit("rename", file, previous);
+      await vault.rename(file, path);
       await controls.beforeRenameLinks?.();
       if (controls.renameLinkFailure) throw new Error("Link update rejected");
       if (controls.updateLinksAfterRename) {

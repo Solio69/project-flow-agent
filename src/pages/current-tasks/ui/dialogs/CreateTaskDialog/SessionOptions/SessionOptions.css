@@ -1,0 +1,125 @@
+.pfa-current-tasks .pfa-series-options {
+  min-inline-size: 0;
+  margin: 4px 0 0;
+  padding: 8px 0 0;
+  border: 0;
+  border-block-start: 1px solid var(--pfa-border);
+}
+
+.pfa-current-tasks .pfa-series-options .pfa-series-toggle,
+.pfa-current-tasks .pfa-session-settings:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: inherit;
+  font-size: inherit;
+}
+
+.pfa-current-tasks .pfa-series-options .pfa-series-toggle {
+  position: relative;
+  min-block-size: 36px;
+  margin: 0;
+  font-weight: 550;
+}
+
+.pfa-current-tasks .pfa-series-options:enabled .pfa-series-toggle,
+.pfa-current-tasks .pfa-series-toggle input:enabled {
+  cursor: pointer;
+}
+
+.pfa-current-tasks .pfa-series-toggle input[type="checkbox"] {
+  position: absolute;
+  inset-inline-end: 0;
+  inline-size: 38px;
+  block-size: 24px;
+  margin: 0;
+  opacity: 0;
+}
+
+.pfa-current-tasks .pfa-switch-track {
+  display: flex;
+  align-items: center;
+  flex: none;
+  inline-size: 34px;
+  block-size: 20px;
+  padding: 2px;
+  border: 1px solid var(--pfa-control-border-hover);
+  border-radius: 20px;
+  background: var(--pfa-bg);
+}
+
+.pfa-current-tasks .pfa-switch-track::before {
+  content: "";
+  inline-size: 14px;
+  block-size: 14px;
+  border-radius: 50%;
+  background: var(--pfa-muted);
+}
+
+.pfa-current-tasks :checked + .pfa-switch-track {
+  background: var(--pfa-ui-accent);
+  border-color: var(--pfa-ui-accent);
+}
+
+.pfa-current-tasks :checked + .pfa-switch-track::before {
+  transform: translateX(14px);
+  background: var(--pfa-task-surface);
+}
+
+.pfa-current-tasks :focus-visible + .pfa-switch-track {
+  outline: 2px solid var(--pfa-focus);
+  outline-offset: 3px;
+}
+
+.pfa-current-tasks .pfa-session-settings {
+  margin-block-start: 5px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--pfa-bg);
+  flex-wrap: wrap;
+}
+
+.pfa-current-tasks .pfa-session-settings p {
+  margin: 0;
+  color: var(--pfa-caption);
+  font-size: 12px;
+}
+
+.pfa-current-tasks .pfa-stepper {
+  display: inline-flex;
+  align-items: center;
+  margin-inline-start: auto;
+  border: 1px solid var(--pfa-control-border);
+  border-radius: 9px;
+  background: var(--pfa-task-surface);
+}
+
+.pfa-current-tasks .pfa-stepper button {
+  display: grid;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  box-shadow: none;
+  color: var(--pfa-ui-accent);
+  background: transparent;
+  font-size: 19px;
+}
+
+.pfa-current-tasks .pfa-stepper button:enabled:hover { background: var(--pfa-control-hover); }
+.pfa-current-tasks .pfa-stepper button:disabled { opacity: .32; }
+
+.pfa-current-tasks .pfa-stepper output {
+  min-inline-size: 2ch;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+@media (pointer: coarse) {
+  .pfa-current-tasks .pfa-stepper button { inline-size: 44px; block-size: 44px; }
+  .pfa-current-tasks .pfa-series-options .pfa-series-toggle { min-block-size: 44px; }
+}

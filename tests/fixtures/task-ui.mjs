@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 import { build } from "esbuild";
 import { renameWithAlias } from "./current-tasks-markdown.mjs";
+import { recurringCreation } from "./task-creation-sessions.mjs";
 import { archiveTaskCase, completionArchiveCase, currentTasksExpected, projectLinkCase, renameTaskCase } from "./scaffold-data.mjs";
 
 const require = createRequire(import.meta.url);
@@ -10,6 +11,8 @@ const project = fileURLToPath(new URL("../../", import.meta.url));
 const obsidianModule = "obsidian";
 const requireComponent = (name) => name === obsidianModule ? {} : require(name);
 export const taskComponents = {
+  task: "Task",
+  create: "dialogs/CreateTaskDialog",
   rename: "dialogs/RenameTaskDialog",
   history: "dialogs/TaskHistoryDialog",
   toolbar: "TasksToolbar",
@@ -44,13 +47,40 @@ function renameCase(notePath, isCompleted, expectedTitle) {
 }
 
 export const taskNameField = /<input\b[^>]*\bvalue="([^"]*)"/u;
+const recurringPath = recurringCreation.inbox(7);
+const recurringTitle = recurringCreation.titleOf(recurringPath);
+const recurringTask = { ...renameCase(recurringPath, false, recurringTitle).selection.task, title: recurringTitle, isRecurring: true };
+export const sessionDialog = {
+  project: { title: note.title, path: recurringCreation.projectPath },
+  task: recurringTask,
+  duplicate: { initialTitle: recurringTitle, isTitleTaken: () => false },
+  label: "Повторяющаяся задача",
+  switchOff: /<input(?=[^>]*role="switch")(?![^>]*checked)[^>]*>/u,
+  marker: /<span(?=[^>]*role="img")(?=[^>]*aria-label="Повторяющаяся задача")[^>]*>/u,
+  save: ">Сохранить</button>",
+};
+const archivedRename = renameCase(completedPath, true, completionArchiveCase.completedTitle);
 export const renameDialogCases = [
-  renameCase(completedPath, true, title),
+  archivedRename,
+  { selection: { task: recurringTask, project: note }, expectedTitle: recurringTitle },
   renameCase(oldPath, false, oldTitle),
   renameCase(archiveTaskCase.taskPath, true, oldTitle),
 ];
 
+export const pendingTransfer = {
+  task: { ...archivedRename.selection.task, isHistoryTransferPending: true },
+  action: "Завершить перенос",
+  lockedCheckbox: /<input\b(?=[^>]*type="checkbox")(?=[^>]*disabled)[^>]*>/u,
+  noteLink: /<a href=/u,
+};
+
 export const historyDialogCases = [
+  {
+    props: { task: pendingTransfer.task },
+    heading: "Завершить перенос?",
+    detail: `«${title}» уже в истории.`,
+    submit: pendingTransfer.action,
+  },
   {
     props: { task: { title, line: 6 } },
     heading: "Перенести задачу в историю?",

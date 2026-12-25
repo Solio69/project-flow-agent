@@ -1,6 +1,7 @@
-import { LINK_FRAGMENT_PREFIX, MARKDOWN_EXTENSION_PATTERN, VAULT_PATH_SEPARATOR } from "./constants";
+import { LINK_FRAGMENT_PREFIX, MARKDOWN_EXTENSION_PATTERN } from "./constants";
+import { filenameAt } from "./vault-path";
 
 export function noteName(link: string) {
   const [path] = link.split(LINK_FRAGMENT_PREFIX, 1);
-  return path.split(VAULT_PATH_SEPARATOR).pop()?.replace(MARKDOWN_EXTENSION_PATTERN, "");
+  return filenameAt(path).replace(MARKDOWN_EXTENSION_PATTERN, "");
 }

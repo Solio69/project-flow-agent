@@ -4,7 +4,7 @@ import { ALERT_ROLE, SUBMIT_TYPE } from "../../../../../shared/lib/dom";
 import { ActionButton, CLOSE_ICON, Icon } from "../../../../../shared/ui";
 import type { CleanCompleted, HistoryFailure, HistorySelection, MoveToHistory } from "../../../model/task-history";
 import { useTaskDialog } from "../use-task-dialog";
-import { BULK_TRANSFER_DIALOG, CLEANUP_DIALOG, singleTransferDialog } from "./constants";
+import { BULK_TRANSFER_DIALOG, CLEANUP_DIALOG, finishTransferDialog, singleTransferDialog } from "./constants";
 
 type HistoryAction =
   | { isCleaning: true; task?: never; onConfirm?: CleanCompleted }
@@ -12,7 +12,9 @@ type HistoryAction =
 
 function dialogContent(isCleaning: boolean, task?: HistorySelection) {
   if (isCleaning) return CLEANUP_DIALOG;
-  return task ? singleTransferDialog(task.title) : BULK_TRANSFER_DIALOG;
+  if (!task) return BULK_TRANSFER_DIALOG;
+  const { title, isHistoryTransferPending } = task;
+  return isHistoryTransferPending ? finishTransferDialog(title) : singleTransferDialog(title);
 }
 
 export function TaskHistoryDialog({ task, onConfirm, onClose, isCleaning = false }: HistoryAction & { onClose: () => void }) {

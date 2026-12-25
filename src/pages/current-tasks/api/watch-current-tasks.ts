@@ -8,7 +8,7 @@ export function watchCurrentTasks(
   app: App,
   isRelated: (path: string) => boolean,
   refresh: () => void,
-  isMissingHistoryTarget: (path: string) => boolean,
+  isMissingTarget: (path: string) => boolean,
 ): () => void {
   const { vault, metadataCache } = app;
   const matches = (path: string) =>
@@ -16,7 +16,7 @@ export function watchCurrentTasks(
   const check = ({ path }: TAbstractFile, oldPath?: string) => {
     if ((oldPath !== undefined && matches(oldPath)) || matches(path)) refresh();
   };
-  const isPending = (path: string) => MARKDOWN_EXTENSION_PATTERN.test(path) && isMissingHistoryTarget(path);
+  const isPending = (path: string) => MARKDOWN_EXTENSION_PATTERN.test(path) && isMissingTarget(path);
   const checkArrival = (file: TAbstractFile) => {
     if (isPending(file.path)) refresh();
     else check(file);

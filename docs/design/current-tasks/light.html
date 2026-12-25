@@ -13,6 +13,7 @@
 <!-- Согласованный светлый макет экрана «Текущие задачи», 25.11.2026. -->
 <section id="pfa-current-demo" lang="ru" aria-labelledby="pfa-heading">
   <svg hidden aria-hidden="true">
+    <symbol id="pfa-icon-repeat" viewBox="0 0 24 24"><path d="m17 2 4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3"/></symbol>
     <symbol id="pfa-icon-eye-off" viewBox="0 0 24 24">
       <path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/>
       <path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/>
@@ -187,6 +188,10 @@
         <button type="button" class="pfa-button pfa-circle cursor-interaction" data-action="back-from-history" aria-label="Назад к текущим задачам"><span class="pfa-icon" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#pfa-icon-arrow-left"/></svg></span></button>
         <h1 id="pfa-history-heading" tabindex="-1">История</h1>
       </div>
+      <button type="button" data-action="clean-history" class="pfa-button pfa-clean-history cursor-interaction" aria-haspopup="dialog">
+        <span class="pfa-icon" aria-hidden="true"><svg fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><use href="#pfa-icon-trash-2"/></svg></span>
+        Очистить выполненные
+      </button>
     </header>
     <div data-history-records></div>
   </section>
@@ -715,6 +720,10 @@
     #pfa-current-demo .pfa-checkbox-mark { forced-color-adjust: none; border-color: CanvasText; background: Canvas; }
     #pfa-current-demo .pfa-checkbox input:checked + .pfa-checkbox-mark { border-color: Highlight; background: Highlight; color: HighlightText; }
   }
+  #pfa-current-demo .pfa-finish-transfer {
+    display: block; max-inline-size: 100%; padding: 4px 8px;
+    margin-block-start: 4px; white-space: normal; font-size: 12px;
+  }
   #pfa-current-demo .pfa-task-label { flex: 1; min-width: 0; }
   #pfa-current-demo .pfa-done-date {
     display: inline-block;
@@ -1097,6 +1106,50 @@
 #pfa-current-demo .pfa-heading-count { white-space: nowrap; }
 #pfa-current-demo .pfa-project-handle { touch-action: none; }
 #pfa-current-demo .pfa-project-gap { visibility: hidden; }
+#pfa-current-demo .pfa-series-options { border-block-start: 1px solid var(--pfa-border); margin-block-start: 4px; padding-block-start: 8px; }
+#pfa-current-demo .pfa-fields .pfa-series-toggle, #pfa-current-demo .pfa-session-settings { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#pfa-current-demo .pfa-series-toggle { position: relative; min-block-size: 36px; font-weight: 550; }
+#pfa-current-demo .pfa-series-toggle input { position: absolute; inset-inline-end: 0; width: 38px; height: 24px; opacity: 0; cursor: pointer; margin: 0; }
+#pfa-current-demo .pfa-switch-track { display: flex; align-items: center; flex: none; width: 34px; height: 20px; padding: 2px; border: 1px solid var(--pfa-control-border-hover); border-radius: 20px; background: var(--pfa-bg); }
+#pfa-current-demo .pfa-switch-track::before { content: ""; width: 14px; height: 14px; background: var(--pfa-muted); border-radius: 50%; }
+#pfa-current-demo .pfa-series-toggle input:checked + .pfa-switch-track { background: var(--pfa-ui-accent); border-color: var(--pfa-ui-accent); }
+#pfa-current-demo .pfa-series-toggle input:checked + .pfa-switch-track::before { background: var(--pfa-task-surface); transform: translateX(14px); }
+#pfa-current-demo .pfa-series-toggle input:focus-visible + .pfa-switch-track { outline: 2px solid var(--pfa-ui-accent); outline-offset: 3px; }
+#pfa-current-demo .pfa-session-settings { margin-top: 5px; background: var(--pfa-bg); padding: 10px 12px; border-radius: 8px; }
+#pfa-current-demo .pfa-session-period, #pfa-current-demo .pfa-session-tag { color: var(--pfa-caption); font-size: 12px; }
+#pfa-current-demo .pfa-stepper {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--pfa-control-border);
+  border-radius: 9px;
+  background: var(--pfa-task-surface);
+}
+#pfa-current-demo .pfa-stepper button {
+  width: 32px;
+  height: 34px;
+  border: 0;
+  border-radius: 8px;
+  color: var(--pfa-ui-accent);
+  background: transparent;
+  font-size: 19px;
+}
+#pfa-current-demo .pfa-stepper button:enabled:hover { background: var(--pfa-control-hover); }
+#pfa-current-demo .pfa-stepper button:disabled { opacity: .32; }
+#pfa-current-demo .pfa-stepper output { min-width: 2ch; text-align: center; font-variant-numeric: tabular-nums; font-weight: 600; }
+#pfa-current-demo .pfa-session-tag { display: inline-flex; align-items: center; flex: none; vertical-align: middle; }
+#pfa-current-demo .pfa-session-tag :is(.pfa-icon, svg) { width: 15px; height: 15px; }
+#pfa-current-demo .pfa-history-header .pfa-clean-history { padding-inline: 10px; }
+#pfa-current-demo .pfa-series-options .pfa-session-settings > div:first-child { min-width: 0; }
+#pfa-current-demo .pfa-series-options .pfa-stepper button { display: grid; place-items: center; padding: 0; }
+@media (pointer: coarse) {
+  #pfa-current-demo .pfa-stepper button { width: 44px; height: 44px; }
+  #pfa-current-demo .pfa-series-toggle { min-height: 44px; }
+}
+@container (max-width: 360px) {
+  #pfa-current-demo .pfa-session-settings { flex-wrap: wrap; gap: 6px; }
+  #pfa-current-demo .pfa-history-header .pfa-clean-history { margin-inline-start: auto; }
+}
 #pfa-current-demo .pfa-drag-preview {
   position: absolute; z-index: 20; pointer-events: none; margin: 0;
   box-shadow: 0 6px 16px var(--pfa-dialog-shadow);
@@ -1190,9 +1243,9 @@
   const taskPlurals = new Intl.PluralRules("ru-RU");
   const taskCountForms = { one: "задача", few: "задачи", many: "задач", other: "задач" };
   const sampleHistory = [
-    { project: "agent", title: "Сверить экран истории", date: "2026-12-13" },
-    { project: "blog", title: "Подготовить графику", date: "2026-12-10" },
-    { project: "act", title: "Проверить выдачу карт", date: "2026-12-07" },
+    { project: "agent", title: "Сверить экран истории — a41be3a9", date: "2026-12-13" },
+    { project: "blog", title: "Подготовить графику — c7a3b5f2", date: "2026-12-10" },
+    { project: "act", title: "Проверить выдачу карт — fe3da104", date: "2026-12-07" },
     { project: "agent", title: "Уточнить состав панели", date: "2026-11-29" },
     { project: "blog", title: "Разобрать идеи", date: "2026-09-06" },
     { project: "blog", title: "Собрать материалы", month: "2026-12" },
@@ -1216,7 +1269,7 @@
       8: { project: "act", title: "Собрать требования", done: false }
     },
     queues: { blog: [], agent: [], act: [] },
-    archive: [], history: []
+    trashed: [], history: []
   };
 
   let state = initialState(window.openai?.widgetState);
@@ -1227,7 +1280,12 @@
     const restored = structuredClone(snapshot?.version === initial.version ? snapshot : initial);
     restored.collapsedProjects ??= [];
     restored.showCompleted ??= true;
+    restored.trashed ??= [];
+    if (!snapshot && new URLSearchParams(location.search).has("pending-transfer")) restored.history.push(2);
     restored.completedOrder ??= Object.values(restored.lists).flat().filter(id => restored.tasks[id].done);
+    for (const task of Object.values(restored.tasks)) {
+      if (task.done && task.withSuffix === undefined) setCompletedName(restored, task);
+    }
     return restored;
   }
 
@@ -1257,6 +1315,67 @@
   const monthName = new Intl.DateTimeFormat("ru-RU", { month: "long", timeZone: "UTC" });
   const dayOffsets = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
   const numberOfTasks = count => `${count} ${taskCountForms[taskPlurals.select(count)]}`;
+
+  const createLabel = count => `Создать ${count} ${taskPlurals.select(count) === "one" ? "задачу" : taskCountForms[taskPlurals.select(count)]}`;
+  const sessionTag = task => task.series ? `<span class="pfa-session-tag" role="img" aria-label="Повторяющаяся задача" data-tooltip="Повторяющаяся задача">${icon("repeat")}</span>` : "";
+
+  function activeName(task) {
+    return task.fileNumber ? `${task.title} (${task.fileNumber})` : task.title;
+  }
+
+  function demoShortId(tasks) {
+    const used = new Set(Object.values(tasks).map(task => task.shortId));
+    let value;
+    do {
+      value = crypto.getRandomValues(new Uint32Array(1))[0].toString(16).padStart(8, "0");
+    } while (used.has(value));
+    return value;
+  }
+
+  function setCompletedName(snapshot, task) {
+    task.shortId ??= demoShortId(snapshot.tasks);
+    const target = activeName(task).toLowerCase();
+    task.withSuffix = Boolean(task.series) || Object.entries(snapshot.tasks).some(([id, other]) =>
+      other !== task && other.done && !other.cleaned && !snapshot.trashed.includes(Number(id))
+      && other.project === task.project && displayName(other).toLowerCase() === target
+    );
+  }
+
+  function displayName(task) {
+    const stem = activeName(task);
+    return task.done && task.withSuffix ? `${stem} — ${task.shortId}` : stem;
+  }
+
+  function editableBase(value, task) {
+    if (!task) return value;
+    const tail = ` — ${task.shortId}`;
+    const stem = task.done && task.withSuffix && value.endsWith(tail) ? value.slice(0, -tail.length) : value;
+    return task.series ? sessionBase(stem) : stem;
+  }
+
+  function sessionBase(value) {
+    return value.replace(/(?: \([1-9]\d*\))+$/u, "").trimEnd();
+  }
+
+  function taskPath(id, group) {
+    const task = state.tasks[id];
+    const folder = group === "today" || task.fromWork ? "work" : "project inbox";
+    const project = projectFor(task.project).name;
+    return `${project}/${task.done ? "archive/completed" : folder}/${displayName(task)}.md`;
+  }
+
+  function allocatedNames(project, exceptId) {
+    return new Set([...Object.values(state.lists), ...Object.values(state.queues)]
+      .flat()
+      .filter(id => id !== exceptId && !state.tasks[id].done && state.tasks[id].project === project)
+      .map(id => activeName(state.tasks[id]).toLowerCase()));
+  }
+
+  function nextNumber(title, used) {
+    let fileNumber = 1;
+    while (used.has(activeName({ title, fileNumber }).toLowerCase())) fileNumber++;
+    return fileNumber;
+  }
 
   function save() {
     window.openai?.setWidgetState?.({ privateContent: state })?.catch(() => {});
@@ -1291,15 +1410,21 @@
     ${projectEmoji(project)}<span>${html(project.name)}</span>
   </p>`;
 
+  function isTransferPending(id) {
+    return state.tasks[id].done && state.history.includes(Number(id));
+  }
+
   function taskRow(group, id, canReorder) {
+    const pending = isTransferPending(id);
     const task = state.tasks[id];
-    const title = html(task.title);
-    const lastWord = Math.max(0, task.title.search(/\S+$/));
-    const titleStart = html(task.title.slice(0, lastWord));
-    const titleEnd = html(task.title.slice(lastWord));
+    const filename = displayName(task);
+    const title = html(filename);
+    const lastWord = Math.max(0, filename.search(/\S+$/));
+    const titleStart = html(filename.slice(0, lastWord));
+    const titleEnd = html(filename.slice(lastWord));
     const project = projectFor(task.project);
     const today = group === "today";
-    const moveLabel = today ? "Вернуть в список проекта" : "Добавить в «Сегодня»";
+    const moveLabel = today ? "Вернуть в список проекта" : "Взять в работу";
     const completedAt = task.done && task.completedAt;
     const completionDate = completedAt && calendarDate(completedAt);
     const dateCaption = completionDate && !Number.isNaN(completionDate.getTime())
@@ -1307,9 +1432,9 @@
       : "";
     return `<li class="pfa-row${task.done ? " is-done" : ""}" data-item-group="${group}" data-item-id="${id}"
         style="--pfa-project:var(--pfa-${project.id})">
-      ${canReorder ? grip(group, id, task.title) : '<span class="pfa-grip-space" aria-hidden="true"></span>'}
+      ${canReorder ? grip(group, id, filename) : '<span class="pfa-grip-space" aria-hidden="true"></span>'}
       <label class="pfa-checkbox">
-        <input type="checkbox" class="cursor-interaction" data-check="${id}" aria-label="Выполнено: ${title}" ${task.done ? "checked" : ""}>
+        <input type="checkbox" class="cursor-interaction" data-check="${id}" ${pending ? "disabled" : ""} aria-label="Выполнено: ${html(filename)}" ${task.done ? "checked" : ""}>
         <span class="pfa-checkbox-mark" aria-hidden="true"></span>
       </label>
       ${today ? projectEmoji(project) : ""}
@@ -1318,11 +1443,14 @@
           ${today ? `<span class="pfa-project-name">${html(project.name)}:</span> ` : ""}<span class="pfa-task-text">${titleStart}</span></span><span class="pfa-copy-tail">
           <span class="pfa-title pfa-task-text">${titleEnd}</span>
           <button type="button" class="pfa-copy-inline cursor-interaction"
-            data-action="copy-path" data-tooltip="Скопировать путь к заметке" aria-label="Скопировать путь к заметке: ${title}">
+            data-action="copy-path" data-id="${id}" data-group="${group}" data-tooltip="${html(taskPath(id, group))}" aria-label="Скопировать путь к заметке: ${html(filename)}">
             ${icon("copy")}
           </button>
+          ${sessionTag(task)}
         </span>
         ${dateCaption ? `<time class="pfa-done-date" datetime="${html(completedAt)}">${dateCaption}</time>` : ""}
+        ${pending ? `<button class="pfa-button pfa-finish-transfer cursor-interaction" type="button"
+          data-action="finish-history" data-id="${id}" aria-haspopup="dialog">Завершить перенос</button>` : ""}
       </div>
       <div class="pfa-row-actions">
         ${task.done ? "" : `<button type="button" class="pfa-button pfa-circle cursor-interaction"
@@ -1330,7 +1458,7 @@
           ${today ? icon("arrow-down") : icon("arrow-up")}
         </button>`}
         <span class="pfa-menu-anchor"><button type="button" class="pfa-button pfa-circle pfa-ellipsis cursor-interaction"
-          data-action="menu" data-group="${group}" data-id="${id}" aria-expanded="false" aria-label="Действия: ${title}">
+          data-action="menu" data-group="${group}" data-id="${id}" aria-expanded="false" aria-label="Действия: ${html(filename)}">
           ${icon("ellipsis")}
         </button></span>
       </div>
@@ -1346,13 +1474,12 @@
     return Array.from(controls).filter(control => !control.closest("[hidden]"));
   }
 
-  function taskList(group) {
-    const active = activeTaskIds(group);
+  function taskList(group, active = activeTaskIds(group)) {
     const source = state.lists[group];
     const completed = state.showCompleted ? state.completedOrder.filter(id => source.includes(id)) : [];
     const ids = [...active, ...completed];
     if (!ids.length) {
-      const empty = group === "today" ? "На сегодня пока нет задач" : "На этот период задач нет";
+      const empty = group === "today" ? "В работе пока нет задач" : "На этот период задач нет";
       return `<p class="pfa-empty">${source.length ? "Все задачи выполнены" : empty}</p>`;
     }
     return `<ul class="pfa-list">${ids.map(id => taskRow(group, id, active.length > 1 && !state.tasks[id].done)).join("")}</ul>`;
@@ -1360,6 +1487,7 @@
 
   function projectPanel(id) {
     const project = projectFor(id);
+    const active = activeTaskIds(id);
     const collapsed = state.collapsedProjects.includes(id);
     const contentId = `pfa-project-tasks-${id}`;
     return `<section class="pfa-panel" aria-label="${html(project.name)}" style="--pfa-project:var(--pfa-${project.id})"
@@ -1373,7 +1501,7 @@
           data-tooltip="Свернуть или развернуть задачи">${icon("chevron-right")}</button>
         ${projectEmoji(project)}
         <h2><span class="pfa-title">${html(project.name)}</span> <span class="pfa-copy-tail">
-          <span class="pfa-heading-count">${numberOfTasks(state.lists[id].length)}</span>
+          <span class="pfa-heading-count">${numberOfTasks(active.length)}</span>
           <button type="button" class="pfa-copy-inline cursor-interaction" data-action="copy-project-path" data-id="${id}"
             aria-label="Скопировать путь к файлу проекта «${html(project.name)}»" data-tooltip="Скопировать путь к файлу проекта">${icon("copy")}</button>
         </span></h2>
@@ -1382,7 +1510,7 @@
         <button type="button" class="pfa-button pfa-circle cursor-interaction" data-action="archive-project" data-id="${id}"
           aria-label="Архивировать проект «${html(project.name)}»" data-tooltip="Архивировать проект">${icon("trash-2")}</button>
       </header>
-      <div class="pfa-project-tasks" id="${contentId}"${collapsed ? " hidden" : ""}>${taskList(id)}</div>
+      <div class="pfa-project-tasks" id="${contentId}"${collapsed ? " hidden" : ""}>${taskList(id, active)}</div>
     </section>`;
   }
 
@@ -1392,9 +1520,9 @@
     syncPeriod();
     lists.innerHTML = `<section class="pfa-panel pfa-today" aria-labelledby="pfa-today-heading">
       <header class="pfa-panel-head">
-        <h2 id="pfa-today-heading">Сегодня <span class="pfa-heading-count" aria-live="polite">${numberOfTasks(state.lists.today.length)}</span></h2>
+        <h2 id="pfa-today-heading">В работе <span class="pfa-heading-count" aria-live="polite">${numberOfTasks(state.lists.today.length)}</span></h2>
         <button type="button" class="pfa-button pfa-circle pfa-disband-today cursor-interaction"
-          data-action="disband-today" aria-label="Расформировать «Сегодня»" data-tooltip="Расформировать «Сегодня»"
+          data-action="disband-today" aria-label="Расформировать «В работе»" data-tooltip="Расформировать «В работе»"
           aria-haspopup="dialog" aria-disabled="${state.lists.today.length === 0}">
           ${icon("arrow-down")}
         </button>
@@ -1433,7 +1561,22 @@
   function renderStatistics() {
     const { start, end } = state;
     const isPeriodSelected = Boolean(start && end);
-    const hasDemoData = !isPeriodSelected || (start === initial.start && end === initial.end);
+    const includeExample = !isPeriodSelected || (start === initial.start && end === initial.end);
+    const progress = demoProgress.map(project => ({
+      ...project, completed: includeExample ? project.completed : 0, total: includeExample ? project.total : 0
+    }));
+    const ids = new Set([...Object.values(state.lists).flat(), ...state.history]);
+    for (const id of ids) {
+      const task = state.tasks[id];
+      if (!task?.series) continue;
+      if (task.done && isPeriodSelected && (task.completedAt < start || task.completedAt > end)) continue;
+      const project = progress.find(entry => entry.id === task.project);
+      if (project) {
+        project.total++;
+        if (task.done) project.completed++;
+      }
+    }
+    const hasDemoData = progress.some(project => project.total > 0);
     const period = isPeriodSelected ? periodText(start, end, true) : "Все задачи";
     statisticsView.querySelector("[data-statistics-period]").textContent = period;
     statisticsView.querySelector("[data-statistics-charts]").hidden = !hasDemoData;
@@ -1444,7 +1587,7 @@
       return;
     }
 
-    const projectsWithTasks = demoProgress.filter(project => project.total > 0)
+    const projectsWithTasks = progress.filter(project => project.total > 0)
       .sort((a, b) => b.completed / b.total - a.completed / a.total);
     const completed = projectsWithTasks.reduce((sum, project) => sum + project.completed, 0);
     const total = projectsWithTasks.reduce((sum, project) => sum + project.total, 0);
@@ -1489,7 +1632,7 @@
   function historyRows(records) {
     return `<ul class="pfa-history-rows" role="list">${records.map(record => {
       const project = projectFor(record.project);
-      return `<li class="pfa-history-task">${projectEmoji(project)}<span><span class="pfa-history-project">${html(project.name)}: </span>${html(record.title)}</span></li>`;
+      return `<li class="pfa-history-task">${projectEmoji(project)}<span><span class="pfa-history-project">${html(project.name)}: </span>${html(displayName(record))}${sessionTag(record)}</span></li>`;
     }).join("")}</ul>`;
   }
 
@@ -1500,7 +1643,7 @@
   }
 
   function renderHistory() {
-    const saved = state.history.map(id => state.tasks[id]).filter(Boolean).map(task => ({ ...task, date: task.completedAt }));
+    const saved = [...new Set(state.history)].map(id => state.tasks[id]).filter(Boolean).map(task => ({ ...task, date: task.completedAt }));
     const records = [...sampleHistory, ...saved];
     const { start, end } = historyPeriod;
     if (start && end) {
@@ -1537,7 +1680,7 @@
     historyView.hidden = !isHistoryOpen;
     statisticsView.hidden = !isStatisticsOpen;
     if (isHistoryOpen) {
-      historyHeader.append(periodControl);
+      historyHeader.querySelector(".pfa-clean-history").before(periodControl);
       renderHistory();
     } else listToolbar.prepend(periodControl);
     syncPeriod();
@@ -1617,13 +1760,14 @@
       popup.innerHTML = `<button class="cursor-interaction" type="button" data-action="reorder" data-step="-1" ${index === 0 ? "disabled" : ""}>↑ Выше</button>
         <button class="cursor-interaction" type="button" data-action="reorder" data-step="1" ${index === items.length - 1 ? "disabled" : ""}>↓ Ниже</button>`;
     } else {
-      const canTransfer = state.projectOrder.some(project => project !== state.tasks[id].project);
-      popup.innerHTML = `<button class="cursor-interaction" type="button" data-action="rename">${icon("pencil")}Переименовать</button>
+      const pending = isTransferPending(id);
+      const canTransfer = !pending && state.projectOrder.some(project => project !== state.tasks[id].project);
+      popup.innerHTML = `<button class="cursor-interaction" type="button" data-action="rename" ${pending ? "disabled" : ""}>${icon("pencil")}Переименовать</button>
         <button class="cursor-interaction" type="button" data-action="duplicate" aria-haspopup="dialog">${icon("copy-plus")}Дублировать задачу</button>
-        ${state.tasks[id].done ? `<button class="cursor-interaction" type="button" data-action="history-task" aria-haspopup="dialog">${icon("archive")}Перенести в историю</button>` : ""}
+        ${state.tasks[id].done ? `<button class="cursor-interaction" type="button" data-action="history-task" aria-haspopup="dialog">${icon("archive")}${pending ? "Завершить перенос" : "Перенести в историю"}</button>` : ""}
         <button class="cursor-interaction" type="button" data-action="move-project" aria-haspopup="dialog" ${canTransfer ? "" : "disabled"}>${icon("folder-input")}Перенести в другой проект</button>
-        <button class="cursor-interaction" type="button" data-action="queue">${icon("inbox")}<span>Убрать из текущих задач<small>Задача вернётся в очередь проекта</small></span></button>
-        <button class="cursor-interaction" type="button" data-action="archive">${icon("trash-2")}<span>Удалить задачу<small>Файл переместится в архив</small></span></button>`;
+        <button class="cursor-interaction" type="button" data-action="queue" ${pending ? "disabled" : ""}>${icon("inbox")}<span>Убрать из текущих задач<small>Задача вернётся в очередь проекта</small></span></button>
+        <button class="cursor-interaction" type="button" data-action="archive" ${pending ? "disabled" : ""}>${icon("trash-2")}<span>Удалить задачу<small>Файл переместится в системную корзину</small></span></button>`;
     }
     trigger.parentElement.append(popup);
     trigger.setAttribute("aria-expanded", "true");
@@ -1683,47 +1827,97 @@
     const task = state.tasks[id];
     const isCopy = copyFromGroup !== undefined;
     const isRename = Boolean(task) && !isCopy;
+    const creating = !isRename && !isCopy;
+    let sessions = 2;
     openDialog({
       title: isCopy ? "Дублировать задачу" : isRename ? "Переименовать задачу" : "Новая задача",
       symbol: isCopy ? icon("copy-plus") : isRename ? icon("pencil") : icon("plus"),
       content: `${projectContext(projectFor(project))}
         <div class="pfa-task-name">
-          <input id="pfa-task-name" name="taskName" type="text" value="${html(task?.title || "")}" placeholder="Например, сверить список"
+          <input id="pfa-task-name" name="taskName" type="text" value="${html(task ? displayName(task) : "")}" placeholder="Например, сессия откликов"
             aria-describedby="pfa-task-name-count pfa-task-name-error">
           <div class="pfa-task-name-meta">
             <label for="pfa-task-name">Название задачи</label>
             <span id="pfa-task-name-count"></span>
           </div>
           <p id="pfa-task-name-error" class="pfa-task-name-error" role="alert"></p>
-        </div>`,
+        </div>${creating ? `<div class="pfa-series-options">
+          <label class="pfa-series-toggle cursor-interaction"><span>Повторяющаяся задача</span><input type="checkbox" name="repeat" role="switch" aria-controls="pfa-session-settings"><span aria-hidden="true" class="pfa-switch-track"></span></label>
+          <div class="pfa-session-settings" id="pfa-session-settings" hidden>
+            <div><strong>Сессий за период</strong><p class="pfa-session-period">${state.start && state.end ? periodText() : "Период не выбран"}</p></div>
+            <div class="pfa-stepper" role="group" aria-label="Количество сессий">
+              <button type="button" class="cursor-interaction" data-delta="-1" aria-label="Уменьшить количество сессий">−</button>
+              <output aria-live="polite" aria-label="Сессий">2</output>
+              <button type="button" class="cursor-interaction" data-delta="1" aria-label="Увеличить количество сессий">+</button>
+            </div>
+          </div></div>` : ""}`,
       dismissOnBackdrop: true,
       source,
       onSubmit(values) {
-        const name = values.get("taskName").trim();
+        const value = values.get("taskName").trim();
+        const repeating = creating && values.has("repeat");
+        const name = repeating ? sessionBase(value) : editableBase(value, task);
         if (!name) return "Введите название задачи";
         if (taskNameLength(name) > TASK_NAME_LIMIT) return TASK_NAME_LIMIT_ERROR;
         if (name.endsWith(".") || /[<>:"/\\|?*#\[\]^]/.test(name) || TASK_NAME_EXTENSION.test(name)
           || /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\.|$)/i.test(name)) {
           return "Введите название без недопустимых символов и расширения .md";
         }
-        const duplicate = Object.entries(state.tasks).some(([key, item]) =>
-          (!isRename || Number(key) !== id) && !state.archive.includes(Number(key)) && !state.history.includes(Number(key))
-          && item.project === project && item.title.toLowerCase() === name.toLowerCase());
-        if (duplicate) return "В этом проекте уже есть задача с таким названием";
-        if (isCopy) return duplicateTask(copyFromGroup, id, name);
-        if (isRename) task.title = name;
-        else {
-          const newId = state.nextId++;
-          state.tasks[newId] = { project, title: name, done: false };
-          state.lists[project].push(newId);
-          state.collapsedProjects = state.collapsedProjects.filter(projectId => projectId !== project);
+        const used = allocatedNames(project, isRename ? id : undefined);
+        const candidate = isRename ? activeName({ ...task, title: name }) : name;
+        if (isCopy && Object.values(state.lists).flat().some(taskId => {
+          const other = state.tasks[taskId];
+          return other.project === project && [name, value].some(label => displayName(other).trim().toLowerCase() === label.toLowerCase());
+        })) return "В этом проекте уже есть задача с таким названием";
+        if (!repeating && (!isRename || !task.done) && used.has(candidate.toLowerCase())) {
+          if (!isRename || !task.series) return "В этом проекте уже есть файл с таким названием";
+          task.fileNumber = nextNumber(name, used);
         }
-        update(isRename ? "Задача переименована" : "Задача добавлена в список проекта");
+        if (isCopy) return duplicateTask(copyFromGroup, id, name);
+        if (isRename) {
+          task.title = name;
+          if (task.done) setCompletedName(state, task);
+          update("Задача переименована");
+          return;
+        }
+        const count = repeating ? sessions : 1;
+        const series = state.nextId;
+        for (let index = 0; index < count; index++) {
+          const newTask = { project, title: name, done: false };
+          if (repeating) {
+            newTask.series = series;
+            newTask.fileNumber = nextNumber(name, used);
+            used.add(activeName(newTask).toLowerCase());
+          }
+          const newId = state.nextId++;
+          state.tasks[newId] = newTask;
+          state.lists[project].push(newId);
+        }
+        state.collapsedProjects = state.collapsedProjects.filter(projectId => projectId !== project);
+        update(repeating ? `В проекте «${projectFor(project).name}» · ${numberOfTasks(activeTaskIds(project).length)}` : "Задача добавлена в список проекта");
       }
     });
     const input = fields.querySelector("[name=taskName]");
     refreshTaskName(input);
     input.addEventListener("input", () => refreshTaskName(input));
+    if (creating) {
+      const toggle = fields.querySelector('[name="repeat"]');
+      const settings = fields.querySelector(".pfa-session-settings");
+      const refresh = () => {
+        settings.hidden = !toggle.checked;
+        settings.querySelector("output").value = String(sessions);
+        settings.querySelector('[data-delta="-1"]').disabled = sessions <= 1;
+        confirmButton.textContent = toggle.checked ? createLabel(sessions) : "Сохранить";
+      };
+      settings.addEventListener("click", event => {
+        const button = event.target.closest("[data-delta]");
+        if (!button) return;
+        sessions = Math.max(1, sessions + Number(button.dataset.delta));
+        refresh();
+      });
+      toggle.addEventListener("change", refresh);
+      refresh();
+    }
   }
 
   function todayKey() {
@@ -1824,13 +2018,15 @@
     const done = completedTaskIds().filter(taskId => id === undefined || taskId === id);
     if (!done.length) return;
     const task = state.tasks[id];
+    const pending = task && isTransferPending(id);
     openDialog({
-      title: task ? "Перенести задачу в историю?" : "Перенести выполненные в историю?",
+      title: pending ? "Завершить перенос?" : task ? "Перенести задачу в историю?" : "Перенести выполненные в историю?",
       symbol: icon("archive"),
-      content: task
-        ? `<p>«${html(task.title)}» будет перенесена в историю.</p>`
+      content: pending
+        ? `<p>«${html(displayName(task))}» уже в истории. После проверки записи задача исчезнет из текущего списка.</p>`
+        : task ? `<p>«${html(displayName(task))}» будет перенесена в историю.</p>`
         : "<p>Выполненные задачи из обоих списков будут перенесены в историю.</p>",
-      label: "Перенести",
+      label: pending ? "Завершить перенос" : "Перенести",
       isHistory: true,
       dismissOnBackdrop: true,
       source,
@@ -1838,8 +2034,25 @@
         for (const group of Object.keys(state.lists)) {
           state.lists[group] = state.lists[group].filter(id => !done.includes(id));
         }
-        state.history.unshift(...done);
+        state.history.unshift(...done.filter(id => !state.history.includes(id)));
         update(`В истории: ${numberOfTasks(done.length)}`);
+      }
+    });
+  }
+
+  function cleanHistoryFiles(source) {
+    openDialog({
+      title: "Очистить файлы выполненных задач?",
+      symbol: icon("trash-2"),
+      content: "<p>В системную корзину переместятся файлы выполненных задач за все периоды, даже если выбран диапазон дат. Очистка затронет только файлы с подтверждёнными записями истории. Записи в истории и статистика сохранятся.</p>",
+      label: "В корзину", danger: true, dismissOnBackdrop: true, source,
+      onSubmit() {
+        const currentIds = new Set(Object.values(state.lists).flat());
+        const linked = state.history.filter(id => !currentIds.has(id) && !state.tasks[id].cleaned && state.tasks[id].completedAt);
+        for (const id of linked) state.tasks[id].cleaned = true;
+        save();
+        renderHistory();
+        flash(linked.length ? `Файлов в корзине: ${linked.length}` : "Нет файлов для очистки");
       }
     });
   }
@@ -1870,7 +2083,7 @@
       title: "Перенести задачу",
       symbol: icon("folder-input"),
       content: `<div class="pfa-transfer-summary">
-          <strong>${html(task.title)}</strong>
+          <strong>${html(displayName(task))}</strong>
           <p>Из проекта «${html(current.name)}»</p>
         </div>
         <fieldset class="pfa-destinations">
@@ -1886,7 +2099,14 @@
       onSubmit(values) {
         const destination = destinations.find(project => project.id === values.get("destination"));
         if (!destination) return "Выберите проект";
+        const used = allocatedNames(destination.id);
+        if (!task.done && used.has(activeName(task).toLowerCase())) {
+          if (!task.series) return "В этом проекте уже есть файл с таким названием";
+          task.fileNumber = nextNumber(task.title, used);
+        }
         task.project = destination.id;
+        if (task.done) setCompletedName(state, task);
+        delete task.fromWork;
         if (group !== "today") {
           removeFrom(group, id);
           state.lists[destination.id].push(id);
@@ -1901,9 +2121,9 @@
   function disbandToday(source) {
     if (!state.lists.today.length) return;
     openDialog({
-      title: "Расформировать «Сегодня»?",
+      title: "Расформировать «В работе»?",
       symbol: icon("arrow-down"),
-      content: "<p>Задачи из «Сегодня» вернутся в начало очередей своих проектов.</p>",
+      content: "<p>Задачи из блока «В работе» вернутся в начало очередей своих проектов.</p>",
       label: "Расформировать",
       danger: true,
       dismissOnBackdrop: true,
@@ -1938,9 +2158,18 @@
     }
   }
 
-  async function copyProjectPath(id, source) {
+  function copyTaskPath(id, group, source) {
+    const path = taskPath(id, group).replaceAll("/", "\\");
+    return copyPath(`D:\\anastasiaStorage\\Проекты\\${path}`, source, "заметки");
+  }
+
+  function copyProjectPath(id, source) {
     const { name } = projectFor(id);
     const path = `D:\\anastasiaStorage\\Проекты\\${name}\\${name}.md`;
+    return copyPath(path, source, "проекта");
+  }
+
+  async function copyPath(path, source, type) {
     try {
       await navigator.clipboard.writeText(path);
     } catch {
@@ -1948,7 +2177,7 @@
       source.focus(FOCUS_WITHOUT_SCROLL);
       if (!isCopied && !dialog.open) {
         openDialog({
-          title: "Путь к файлу проекта",
+          title: `Путь к файлу ${type}`,
           symbol: icon("copy"),
           content: `<label class="pfa-task-name">
             <input name="projectPath" value="${html(path)}" readonly>
@@ -1961,15 +2190,16 @@
       }
       if (!isCopied) return;
     }
-    flash("Путь к файлу проекта скопирован");
+    flash(`Путь к файлу ${type} скопирован`);
   }
 
   function move(group, id) {
     removeFrom(group, id);
     const task = state.tasks[id];
+    delete task.fromWork;
     if (group === "today") state.lists[task.project].unshift(id);
     else state.lists.today.push(id);
-    update(group === "today" ? "Задача возвращена в проект" : "Задача добавлена в «Сегодня»");
+    update(group === "today" ? "Задача возвращена в проект" : "Задача добавлена в блок «В работе»");
   }
 
   function archive(group, id, source) {
@@ -1977,12 +2207,12 @@
       title: "Удалить задачу?",
       symbol: icon("trash-2"),
       content: `${projectContext(projectFor(state.tasks[id].project))}
-        <p>Файл «${html(state.tasks[id].title)}» переместится в архив проекта.</p>`,
-      label: "В архив", danger: true, dismissOnBackdrop: true, source,
+        <p>Файл «${html(displayName(state.tasks[id]))}» переместится в системную корзину.</p>`,
+      label: "В корзину", danger: true, dismissOnBackdrop: true, source,
       onSubmit: () => {
         removeFrom(group, id);
-        state.archive.unshift(id);
-        update("Задача перемещена в архив");
+        state.trashed.unshift(id);
+        update("Задача перемещена в системную корзину");
       }
     });
   }
@@ -1993,7 +2223,7 @@
       title: "Архивировать проект?",
       symbol: icon("archive"),
       content: `${projectContext(project)}
-        <p>Задачи из «Сегодня» и плана вернутся в очередь проекта. После архивации проект исчезнет из текущих задач.</p>`,
+        <p>Задачи из блока «В работе» и плана вернутся в очередь проекта. После архивации проект исчезнет из текущих задач.</p>`,
       label: "В архив", source,
       onSubmit: () => {
         const today = state.lists.today;
@@ -2090,6 +2320,7 @@
       case "archive-project": archiveProject(id, control); break;
       case "move": move(group, taskId); break;
       case "history": sendToHistory(control); break;
+      case "clean-history": cleanHistoryFiles(control); break;
       case "close": dialog.close(); break;
       case "rename":
       case "duplicate":
@@ -2100,10 +2331,11 @@
           copyFromGroup: action === "duplicate" ? currentMenu.group : undefined
         });
         break;
-      case "copy-path": flash("Путь к заметке скопирован"); break;
+      case "copy-path": void copyTaskPath(taskId, group, control); break;
       case "copy-project-path": void copyProjectPath(id, control); break;
       case "disband-today": disbandToday(control); break;
       case "move-project": transferTask(currentMenu.group, selectedId, currentMenu.trigger); break;
+      case "finish-history": sendToHistory(control, taskId); break;
       case "history-task": sendToHistory(currentMenu.trigger, selectedId); break;
       case "queue":
         removeFrom(currentMenu.group, selectedId);
@@ -2141,12 +2373,25 @@
         input.checked = false;
         return;
       }
+      task.fromWork = true;
       state.lists.today = state.lists.today.filter(taskId => taskId !== id);
       projectTasks.push(id);
+    }
+    if (!isChecked) {
+      const used = allocatedNames(task.project, id);
+      if (used.has(activeName(task).toLowerCase())) {
+        if (!task.series) {
+          input.checked = true;
+          flash("Исходное имя файла уже занято. Освободите имя и повторите действие.");
+          return;
+        }
+        task.fileNumber = nextNumber(task.title, used);
+      }
     }
     task.done = isChecked;
     state.completedOrder = state.completedOrder.filter(taskId => taskId !== id);
     if (isChecked) {
+      setCompletedName(state, task);
       task.completedAt = todayKey();
       state.completedOrder.unshift(id);
     } else delete task.completedAt;
@@ -2222,9 +2467,12 @@
     } else dialog.close();
   });
   dialog.addEventListener("close", () => {
+    if (dialog.open) return;
     const source = modal?.source;
     const focusGroup = modal?.focusGroup;
     modal = null;
+    const focused = document.activeElement;
+    if (focused && focused !== document.body && focused !== source && !dialog.contains(focused)) return;
     if (source?.isConnected) source.focus(FOCUS_WITHOUT_SCROLL);
     else if (source) {
       const { action, id, group } = source.dataset;

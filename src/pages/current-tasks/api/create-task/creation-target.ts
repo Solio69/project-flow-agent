@@ -33,8 +33,16 @@ export function resolveCreationTarget(
   return { filename, folder, path, project, source, assertCurrent };
 }
 
-export async function isTaskFilenameOccupied(vault: Vault, { children }: TFolder, filename: string, path: string) {
-  const filenameKey = filename.toLowerCase();
-  if (vault.getAbstractFileByPath(path) || children.some(({ name }) => name.toLowerCase() === filenameKey)) return true;
+export function taskFilenameKey(filename: string) {
+  return filename.normalize().toLowerCase();
+}
+
+export async function isTaskFilenameOccupied(vault: Vault, folder: TFolder | null, filename: string, path: string, excludePath?: string) {
+  const filenameKey = taskFilenameKey(filename);
+  const exact = vault.getAbstractFileByPath(path);
+  const hasMatchingChild = folder?.children.some(({ name, path: childPath }) =>
+    (!excludePath || childPath !== excludePath) && taskFilenameKey(name) === filenameKey);
+  if ((exact && exact.path !== excludePath) || hasMatchingChild) return true;
+  if (path === excludePath && vault.getFileByPath(path)) return false;
   return vault.adapter.exists(path, false);
 }

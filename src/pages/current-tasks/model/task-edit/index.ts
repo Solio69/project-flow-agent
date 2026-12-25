@@ -1,5 +1,5 @@
 export { TASK_EDIT_COPY, PRESERVED_LINE_ENDING, SECTION_GAP_OPTIONS } from "./constants";
-export { rewriteTaskLink, rewriteTaskRowLink, taskRowHasAlias } from "./rewrite-task-link";
+export { formatTaskLink, isTaskLinkAliased, rewriteTaskLink, rewriteTaskRowLink } from "./rewrite-task-link";
 export {
   arrangeTaskRows,
   assertFreeTaskGap,

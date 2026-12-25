@@ -1,6 +1,6 @@
 const todayKind = "today";
 const projectKind = "project";
-const todayTitle = "Сегодня";
+const todayTitle = "В работе";
 const blogTitle = "Блог";
 const workshopTitle = "Мастерская";
 const unknownProjectTitle = "Без проекта";

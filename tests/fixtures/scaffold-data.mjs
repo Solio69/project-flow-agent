@@ -4,7 +4,10 @@ const draftTitle = "Черновик";
 const renamedDraftTitle = "Правки к черновику";
 const draftLink = `${draftFolder}/${draftTitle}`;
 const renamedDraftLink = `${draftFolder}/${renamedDraftTitle}`;
-const completedPath = `Мастерская/archive/completed/${taskId}.md`;
+const legacyCompletedPath = `Мастерская/archive/completed/${taskId}.md`;
+const completedTitle = draftTitle;
+const completedPath = `Мастерская/archive/completed/${completedTitle}.md`;
+const completedLink = (path, id = taskId) => `[[${path}]] <!-- pfa-task-id: ${id} -->`;
 const taskBody = "Рабочая подборка";
 const legacySibling = "Мастерская/archive/Другая заметка.md";
 const editedAlias = "Моё название";
@@ -12,8 +15,15 @@ const foreignId = "tsk_foreign";
 
 export const taskNoteMarkdown = `---\nid: ${taskId}\n---\n`;
 export const completionArchiveCase = {
-  completedPath,
-  secondCompletedPath: "Мастерская/archive/completed/tsk_replaced.md",
+  completedPath, completedTitle, legacyCompletedPath, completedLink,
+  secondCompletedTitle: "Вторая задача",
+  renamedCompletedTitle: renamedDraftTitle,
+  secondCompletedPath: "Мастерская/archive/completed/Вторая задача.md",
+  renamedCompletedPath: `Мастерская/archive/completed/${renamedDraftTitle}.md`,
+  doubleExtensionCompletedPath: `Мастерская/archive/completed/${draftTitle}.md.md`,
+  occupiedCompletedPath: `Мастерская/archive/completed/${draftTitle} — example.md`,
+  occupiedRenamedPath: `Мастерская/archive/completed/${renamedDraftTitle} — example.md`,
+  occupiedOtherPath: `Блог/archive/completed/${draftTitle} — example.md`,
   nestedPath: "Мастерская/work/Подборка/Черновик.md",
   rootPath: "Черновик.md",
   body: `${taskNoteMarkdown}\n${taskBody}\n`,
@@ -31,18 +41,37 @@ export const completionSafetyCases = {
   projectArchive: "Блог/archive",
   projectHeading: "## [[Блог/Блог|Контент]]",
   projectCompletedFolder: "Блог/archive/completed",
-  movedCompletedPath: `Блог/archive/completed/${taskId}.md`,
+  movedCompletedPath: `Блог/archive/completed/${completedTitle}.md`,
   legacySibling,
   withLegacySibling: (text) => `${text}\n- [x] [[${legacySibling}|Другая заметка]]\n`,
   foreignMarkdown: `---\nid: ${foreignId}\n---\nЧужая задача\n`,
   foreignId,
   editedAlias,
   aliasSuffix: `|${editedAlias}`,
-  historyLink: `Мастерская/archive/completed/${taskId}`,
+  historyLink: completedPath.slice(0, -3),
   historyShortLink: taskId,
+  legacyHistoryPath: `Мастерская/_archive/completed/${taskId}.md`,
   historyProjectLink: "Мастерская/Мастерская",
   legacyMoveMessage: /уже в архиве/u,
   systemTrashMessage: /системн.*корзин/u,
+  finishTransferMessage: /завершите перенос/iu,
+  historyNeighborPath: "Мастерская/archive/completed/tsk_history_neighbor.md",
+  historyNeighborTitle: "tsk_history_neighbor",
+  writeDatedNeighbor: (date) => `---\nid: tsk_history_neighbor\ncompleted_at: ${date}\n---\n`,
+  historyRow: ({ notePath, title }) => `- [x] [[${notePath}|${title}]]`,
+  changeConfirmedDate: (markdown, { completedAt }) => {
+    const otherDay = completedAt.endsWith("-01") ? "02" : "01";
+    return markdown.replace(completedAt, `${completedAt.slice(0, 8)}${otherDay}`);
+  },
+  historyTransferConflictVariants: [
+    (markdown, task) => markdown.replace(task.notePath, "Блог/archive/completed/tsk_example.md"),
+    (markdown) => markdown.replace("Мастерская/Мастерская.md", "Блог/Блог.md"),
+    (markdown, task) => {
+      const month = task.completedAt.slice(0, 7);
+      const otherDay = task.completedAt.endsWith("-01") ? "02" : "01";
+      return `${markdown}\n${markdown.replace(task.completedAt, `${month}-${otherDay}`)}`;
+    },
+  ],
   completedWikiWithoutAlias: /\|Черновик(?=\]\])/u,
   completedRow: /^-[ \t]+\[x\].*$/mu,
   currentRowVariants: [
@@ -152,12 +181,12 @@ export const sourceNotePaths = {
 
 export const moveFeedback = {
   title: "Вторая задача",
-  toToday: /<button(?=[^>]*aria-label="Добавить в «Сегодня»: Вторая задача")(?![^>]*disabled="")[^>]*>/,
+  toToday: /<button(?=[^>]*aria-label="Взять в работу: Вторая задача")(?![^>]*disabled="")[^>]*>/,
   toProject: /<button(?=[^>]*aria-label="Вернуть в список проекта: Вторая задача")(?![^>]*disabled="")[^>]*>/,
-  disabledMove: /<button(?=[^>]*aria-label="Добавить в «Сегодня»: Вторая задача")(?=[^>]*disabled="")[^>]*>/,
-  moveButton: /<button[^>]*aria-label="Добавить в «Сегодня»: Вторая задача"/u,
+  disabledMove: /<button(?=[^>]*aria-label="Взять в работу: Вторая задача")(?=[^>]*disabled="")[^>]*>/,
+  moveButton: /<button[^>]*aria-label="Взять в работу: Вторая задача"/u,
   annotation: /текст.*строк/i,
-  todayHeading: /один раздел «Сегодня»/i,
+  todayHeading: /один раздел «В работе»/i,
   projectSection: /определить список проекта/i,
   duplicatePeriod: /Свойство периода повторяется/,
 };
@@ -194,7 +223,7 @@ export const reorderTasks = {
 
 export const tasksDesign = {
   period: /23–29 ноября/,
-  emptyToday: /На сегодня пока нет задач/,
+  emptyToday: /В работе пока нет задач/,
   todayPanel: 'data-section="today"',
   projectPanel: 'data-section="project"',
   disclosure: /aria-expanded="true"/,
@@ -240,9 +269,9 @@ export const currentTasksExpected = {
   viewTitle: "Текущие задачи",
   viewHeading: /<h2\b[^>]*>(?:<a [^>]+>)?Текущие задачи(?:<\/a>)?<\/h2>/,
   linkedSourceHeading: /<h2\b[^>]*><a [^>]*>Текущие задачи<\/a><\/h2>/,
-  legacyTask: /Проверить Черновик/,
+  legacyTask: />Черновик<\/a>/,
   legacyProject: /<h3[^>]*><a [^>]+>Мастерская<\/a>/,
-  todayGroup: /Сегодня/,
+  todayGroup: /В работе/,
   missingNote: /Пропавшая заметка/,
   obsoleteGroup: /Старое чтение/,
   taskId,

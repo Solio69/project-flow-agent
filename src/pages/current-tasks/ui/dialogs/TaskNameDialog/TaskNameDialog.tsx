@@ -1,5 +1,5 @@
 import type { IconName } from "obsidian";
-import { useId, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useId, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import { ALERT_ROLE, SUBMIT_TYPE } from "../../../../../shared/lib/dom";
 import { CLOSE_ICON, ActionButton, Icon } from "../../../../../shared/ui";
 import { CLOSE_LABEL, EMPTY_STRING, SPACE } from "../../../../../shared/lib";
@@ -29,6 +29,8 @@ export function TaskNameDialog({
   failedMessage,
   readOnly: isReadOnly = false,
   isTitleTaken,
+  inputTitle,
+  renderOptions,
   save,
   onClose,
 }: {
@@ -40,6 +42,8 @@ export function TaskNameDialog({
   failedMessage: string;
   readOnly?: boolean;
   isTitleTaken?: (title: string) => boolean;
+  inputTitle?: (value: string) => string;
+  renderOptions?: (isDisabled: boolean) => ReactNode;
   save?: TaskNameSave;
   onClose: (taskPath?: string) => void;
 }) {
@@ -59,13 +63,13 @@ export function TaskNameDialog({
   const [message, setMessage] = useState(EMPTY_STRING);
   const [isBusy, setIsBusy] = useState(false);
   const action = isBusy ? saving : submitLabel;
-  const titleLength = taskTitleLength(taskTitle);
+  const titleLength = taskTitleLength(inputTitle ? inputTitle(taskTitle) : taskTitle);
   const isOverLimit = titleLength > TASK_TITLE_LIMIT;
   const feedback = isOverLimit ? titleTooLong : message;
   const description = feedback ? `${countId}${SPACE}${messageId}` : countId;
-  const hasTakenTitle = isTitleTaken?.(taskTitle);
+  const isTaken = isTitleTaken?.(taskTitle);
   const isTitleReadOnly = isBusy || isReadOnly;
-  const isSubmitDisabled = isBusy || !save || !titleLength || isOverLimit || hasTakenTitle;
+  const isSubmitDisabled = isBusy || !save || !titleLength || isOverLimit || isTaken;
 
   function handleTitleChange({ currentTarget: { value } }: ChangeEvent<HTMLInputElement>) {
     setTaskTitle(value);
@@ -136,6 +140,7 @@ export function TaskNameDialog({
               </p>
             )}
           </div>
+          {renderOptions?.(isTitleReadOnly)}
         </div>
         <footer className="pfa-create-actions">
           <button

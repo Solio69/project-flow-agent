@@ -1,36 +1,23 @@
-import { FileSystemAdapter, Platform, type Vault } from "obsidian";
+import { FileSystemAdapter, type Vault } from "obsidian";
 import { EMPTY_STRING } from "../../../shared/lib";
-import { MARKDOWN_EXTENSION, MARKDOWN_EXTENSION_PATTERN, VAULT_PATH_SEPARATOR } from "../../../shared/lib/note-path";
+import { filenameAt, MARKDOWN_EXTENSION, MARKDOWN_EXTENSION_PATTERN } from "../../../shared/lib/note-path";
 import { MARKDOWN_BOM } from "../model/parse-current-tasks.constants";
 import { TASK_ARCHIVE_COPY } from "../model/task-archive";
 import { TASK_EDIT_COPY, TaskEditError } from "../model/task-edit";
-import { TRASH_STAGING_NAME_LIMIT, TRASH_STAGING_PREFIX, WINDOWS_TRASH_PATH_LIMIT } from "./constants";
+import { fitFilename } from "./fit-filename";
+import { TRASH_STAGING_PREFIX } from "./constants";
 
 const { trashUnavailable, trashRestoreFailed, trashStateUnknown } = TASK_ARCHIVE_COPY;
 const { taskChanged } = TASK_EDIT_COPY;
 
 function stagingPath(adapter: FileSystemAdapter, original: string) {
-  const name = original.slice(original.lastIndexOf(VAULT_PATH_SEPARATOR) + VAULT_PATH_SEPARATOR.length);
+  const name = filenameAt(original);
   const extension = name.match(MARKDOWN_EXTENSION_PATTERN)?.[0] ?? MARKDOWN_EXTENSION;
   const stem = name.replace(MARKDOWN_EXTENSION_PATTERN, EMPTY_STRING);
   const prefix = `${TRASH_STAGING_PREFIX}${globalThis.crypto.randomUUID()}-`;
-  const encoder = new TextEncoder();
-  const isWindows = Platform.isWin;
-  const lengthOf = (value: string) => isWindows ? value.length : encoder.encode(value).byteLength;
-  const limit = isWindows
-    ? Math.min(TRASH_STAGING_NAME_LIMIT, WINDOWS_TRASH_PATH_LIMIT - adapter.getBasePath().length - VAULT_PATH_SEPARATOR.length)
-    : TRASH_STAGING_NAME_LIMIT;
-  let remaining = limit - lengthOf(prefix) - lengthOf(extension);
-  if (remaining < 0) throw new TaskEditError(trashUnavailable);
-
-  let readable = EMPTY_STRING;
-  for (const { segment } of new Intl.Segmenter().segment(stem)) {
-    const length = lengthOf(segment);
-    if (length > remaining) break;
-    readable = `${readable}${segment}`;
-    remaining -= length;
-  }
-  return `${prefix}${readable}${extension}`;
+  const path = fitFilename(adapter, EMPTY_STRING, stem, extension, prefix);
+  if (!path) throw new TaskEditError(trashUnavailable);
+  return path;
 }
 
 export async function trashSystem(
