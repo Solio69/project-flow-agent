@@ -3,11 +3,11 @@ import { PLUS_ICON } from "../../../../../shared/ui";
 import { SPACE } from "../../../../../shared/lib";
 import type { TaskPeriod } from "../../../model/types";
 import { taskCountText } from "../../task-count";
-import { SessionOptions } from "./SessionOptions";
-import { TaskNameDialog, type TaskNameProject } from "../TaskNameDialog";
+import { INITIAL_SESSIONS, SessionOptions } from "../SessionOptions";
+import { TaskNameDialog, type TaskNameOptions, type TaskNameProject } from "../TaskNameDialog";
 import { sessionBaseTitle, TASK_CREATE_COPY, TASK_CREATE_TITLE, type CreatedTaskReceipt, type CreateTask } from "../../../model/task-create";
 import { DUPLICATE_TASK_COPY, DUPLICATE_TASK_ICON, type DuplicateSelection } from "../../../model/task-duplicate";
-import { CREATED_TASK_FORMS, CREATE_FORM_COPY, INITIAL_SESSIONS } from "./constants";
+import { CREATED_TASK_FORMS, CREATE_FORM_COPY } from "./constants";
 
 export type CreateTaskProject = TaskNameProject & { path: string };
 export type RequestCreateTask = (project: CreateTaskProject, control: HTMLButtonElement) => void;
@@ -34,7 +34,7 @@ export function CreateTaskDialog({ project, period, createTask, duplicate, onClo
     return result;
   } : undefined;
 
-  function renderOptions(isDisabled: boolean) {
+  function renderOptions({ isDisabled }: TaskNameOptions) {
     if (duplicate) return null;
     return <SessionOptions value={sessions} period={period} isDisabled={isDisabled} onChange={setSessions} />;
   }

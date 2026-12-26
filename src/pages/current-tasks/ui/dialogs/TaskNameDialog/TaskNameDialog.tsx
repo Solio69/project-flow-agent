@@ -9,6 +9,7 @@ import { useTaskDialog } from "../use-task-dialog";
 import { COPY } from "./constants";
 
 export type TaskNameProject = { title: string; emoji?: string };
+export type TaskNameOptions = { isDisabled: boolean; title: string; changeTitle: (value: string) => void };
 type TaskNameSave = (
   title: string,
 ) => Promise<{ ok: true; taskPath: string } | { ok: false; message: string }>;
@@ -43,7 +44,7 @@ export function TaskNameDialog({
   readOnly?: boolean;
   isTitleTaken?: (title: string) => boolean;
   inputTitle?: (value: string) => string;
-  renderOptions?: (isDisabled: boolean) => ReactNode;
+  renderOptions?: (options: TaskNameOptions) => ReactNode;
   save?: TaskNameSave;
   onClose: (taskPath?: string) => void;
 }) {
@@ -71,10 +72,12 @@ export function TaskNameDialog({
   const isTitleReadOnly = isBusy || isReadOnly;
   const isSubmitDisabled = isBusy || !save || !titleLength || isOverLimit || isTaken;
 
-  function handleTitleChange({ currentTarget: { value } }: ChangeEvent<HTMLInputElement>) {
+  function changeTitle(value: string) {
     setTaskTitle(value);
     setMessage(EMPTY_STRING);
   }
+
+  const handleTitleChange = ({ currentTarget }: ChangeEvent<HTMLInputElement>) => changeTitle(currentTarget.value);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -140,7 +143,7 @@ export function TaskNameDialog({
               </p>
             )}
           </div>
-          {renderOptions?.(isTitleReadOnly)}
+          {renderOptions?.({ isDisabled: isTitleReadOnly, title: taskTitle, changeTitle })}
         </div>
         <footer className="pfa-create-actions">
           <button

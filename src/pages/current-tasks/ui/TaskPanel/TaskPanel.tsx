@@ -202,14 +202,11 @@ export function TaskPanel({
         : `${occurrence}${LIST_KEY_SEPARATOR}${identity}`;
     const renameFromButton: TaskFromButton | undefined = onRequestRenameTask
       ? (selected, control) =>
-          onRequestRenameTask(
-            selected,
-            {
-              title: project ?? title,
-              emoji: isToday ? taskEmoji : projectEmoji,
-            },
-            control,
-          )
+          onRequestRenameTask({
+            task: selected,
+            isToday,
+            project: { title: project ?? title, emoji: isToday ? taskEmoji : projectEmoji },
+          }, control)
       : undefined;
     const taskProjects =
       (onRequestTransferTask || onRequestArchiveTask || onRequestDuplicateTask) &&

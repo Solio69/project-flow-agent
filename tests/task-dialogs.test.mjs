@@ -3,10 +3,40 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
-  historyDialogCases, loadTaskComponent, pendingTransfer, renameDialogCases, sessionDialog, taskComponents, taskNameField,
+  editDialog, historyDialogCases, loadTaskComponent, pendingTransfer, renameDialogCases, sessionDialog, taskComponents,
+  taskNameField, transferDialog,
 } from "./fixtures/task-ui.mjs";
 
-test("012 повтор по умолчанию выключен и доступен только для новой задачи", async () => {
+test("012 перенос объединяет проекты в группу одиночного выбора с отметкой в каждой строке", async () => {
+  const { TaskTransferDialog } = await loadTaskComponent(taskComponents.transfer);
+  const { selection, radioWithMark } = transferDialog;
+  const markup = renderToStaticMarkup(createElement(TaskTransferDialog, { selection }));
+  const choices = [...markup.matchAll(radioWithMark)];
+  assert.equal(choices.length, selection.destinations.length);
+  assert.equal(new Set(choices.map(([, name]) => name)).size, 1);
+});
+
+test("012 редактирование показывает настройки повтора только у активных задач", async () => {
+  const { RenameTaskDialog } = await loadTaskComponent(taskComponents.rename);
+  const { heading, active, existing, completed, completedSession, switchOn, sessionOnly, count } = editDialog;
+  const { switchOff, label, save } = sessionDialog;
+  const render = (selection) => renderToStaticMarkup(createElement(RenameTaskDialog, { selection }));
+  const ordinary = render(active);
+  assert.ok(ordinary.includes(heading));
+  assert.match(ordinary, switchOff);
+  assert.ok(ordinary.includes(save));
+  const session = render(existing);
+  assert.match(session, switchOn);
+  assert.ok(session.includes(sessionOnly));
+  assert.ok(!session.includes(count));
+  for (const selection of [completed, completedSession]) {
+    const markup = render(selection);
+    assert.ok(markup.includes(heading));
+    assert.ok(!markup.includes(label));
+  }
+});
+
+test("012 повтор по умолчанию выключен при создании и недоступен при дублировании", async () => {
   const { CreateTaskDialog } = await loadTaskComponent(taskComponents.create);
   const { project, duplicate, label, switchOff, save } = sessionDialog;
   const render = (props) => renderToStaticMarkup(createElement(CreateTaskDialog, { project, ...props }));

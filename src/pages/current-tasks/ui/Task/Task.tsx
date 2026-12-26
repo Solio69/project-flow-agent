@@ -2,7 +2,7 @@ import type { ChangeEvent, KeyboardEventHandler, MouseEventHandler } from "react
 import { BUTTON_TYPE, CHECKBOX_TYPE, IMAGE_ROLE, OMIT_FROM_TAB_ORDER, TRUE_STRING } from "../../../../shared/lib/dom";
 import { RECURRING_TASK_LABEL } from "../task-session.constants";
 import { LABEL_COLON, LABEL_SEPARATOR, SPACE } from "../../../../shared/lib";
-import { ActionButton, Icon } from "../../../../shared/ui";
+import { ActionButton, CHECK_ICON, Icon } from "../../../../shared/ui";
 import { CopyNotePathButton } from "../CopyNotePathButton";
 import { NoteLink, type OpenNote } from "../NoteLink";
 import { dayMonthText } from "../calendar-format";
@@ -17,7 +17,7 @@ import { NOTE_PATH_COPY, type CopyTaskPath } from "../../model/task-note-path";
 import { COPY, ICONS, REORDER_KEY_SHORTCUTS } from "./constants";
 
 const { checkbox, moveToToday, returnToProject, actions, reorder, reorderHint } = COPY;
-const { check, grip, up, repeat } = ICONS;
+const { grip, up, repeat } = ICONS;
 const { action } = NOTE_PATH_COPY;
 const { finishTransfer, action: transferToHistory } = HISTORY_COPY;
 
@@ -136,7 +136,7 @@ export function Task({
           disabled={!isCompletionEnabled}
           onChange={changeCompletion}
         />
-        {isCompleted && <Icon name={check} />}
+        {isCompleted && <Icon name={CHECK_ICON} />}
       </label>
       <span className="pfa-task-label">
         {renderProjectPrefix()}

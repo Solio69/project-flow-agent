@@ -35,7 +35,7 @@ import { cleanCompleted } from "../api/clean-completed";
 import { DISBAND_TODAY_COPY, type DisbandToday, type MoveTask } from "../model/task-move";
 import { NOTE_PATH_COPY, type CopyTaskPath } from "../model/task-note-path";
 import { PERIOD_WRITE_COPY, type ChangePeriod, type PeriodChangeResult } from "../model/task-period";
-import { RenameTaskSourceChanged, TASK_RENAME_COPY, type RenameTask, type RenameTaskResult } from "../model/task-rename";
+import { PartialTaskSessionEdit, RenameTaskSourceChanged, TASK_RENAME_COPY, type RenameTask, type RenameTaskResult } from "../model/task-rename";
 import { PartialTaskTransfer, TASK_TRANSFER_COPY, type TransferTask, type TransferTaskResult } from "../model/task-transfer";
 import type { ReorderTask } from "../model/task-reorder";
 import { PROJECT_REORDER_COPY, type ReorderProject } from "../model/project-reorder";
@@ -52,8 +52,8 @@ const {
   completionLog, completionFailed, moveLog, moveFailed, reorderLog, reorderFailed, createLog, renameLog, transferLog, archiveLog,
   statisticsNavigationFailed, statisticsNavigationLog, historyNavigationFailed, historyNavigationLog, disbandLog,
 } = ERROR_COPY;
-const { failed: createFailed, busy } = TASK_CREATE_COPY;
-const { failed: renameFailed } = TASK_RENAME_COPY;
+const { failed: createFailed, busy, occupiedPath } = TASK_CREATE_COPY;
+const { failed: renameFailed, occupied } = TASK_RENAME_COPY;
 const { failed: transferFailed } = TASK_TRANSFER_COPY;
 const { failed: archiveFailed } = TASK_ARCHIVE_COPY;
 const { failed: periodFailed, staleDraft } = PERIOD_WRITE_COPY;
@@ -472,19 +472,25 @@ export class CurrentTasksView extends ItemView {
         return result ?? { ok: false, message: busy, pending: request.pending };
       },
       onRenameTask: async (request) => {
+        const { pending } = request;
         const result = await this.withTaskEdit<RenameTaskResult>(state, async () => {
           try {
             const taskPath = await renameCurrentTask(this.app, document, request);
             return { ok: true, taskPath };
           } catch (error) {
+            if (error instanceof PartialTaskSessionEdit)
+              return { ok: false, message: error.message, pending: error.receipt, latestSourceMarkdown: error.sourceMarkdown };
             if (error instanceof RenameTaskSourceChanged)
-              return { ok: false, message: error.message, latestSourceMarkdown: error.sourceMarkdown };
-            if (error instanceof TaskEditError) return { ok: false, message: error.message };
+              return { ok: false, message: error.message, latestSourceMarkdown: error.sourceMarkdown, pending };
+            if (error instanceof TaskEditError) {
+              const isNameTaken = !pending && error.message === occupiedPath;
+              return { ok: false, message: isNameTaken ? occupied : error.message, pending };
+            }
             console.error(renameLog, error);
-            return { ok: false, message: renameFailed };
+            return { ok: false, message: renameFailed, pending };
           }
         });
-        return result ?? { ok: false, message: busy };
+        return result ?? { ok: false, message: busy, pending };
       },
       onTransferTask: async (request) => {
         const result = await this.withTaskEdit<TransferTaskResult>(state, async () => {

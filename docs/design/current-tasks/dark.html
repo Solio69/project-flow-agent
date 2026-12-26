@@ -13,6 +13,7 @@
 <!-- Тёмная версия согласованного макета экрана «Текущие задачи», 25.11.2026. -->
 <section id="pfa-current-demo" data-theme="dark" lang="ru" aria-labelledby="pfa-heading">
   <svg hidden aria-hidden="true">
+    <symbol id="pfa-icon-choice" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7" stroke-width="2.25"/></symbol>
     <symbol id="pfa-icon-repeat" viewBox="0 0 24 24"><path d="m17 2 4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3"/></symbol>
     <symbol id="pfa-icon-eye-off" viewBox="0 0 24 24">
       <path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/>
@@ -928,7 +929,9 @@
   }
   #pfa-current-demo .pfa-destinations legend { margin-bottom: 6px; padding: 0; color: var(--pfa-caption); font-size: 12px; }
   #pfa-current-demo .pfa-destinations label {
-    grid-template-columns: 21px minmax(0, 1fr) auto;
+    position: relative;
+    cursor: pointer;
+    grid-template-columns: 21px minmax(0, 1fr) 18px;
     align-items: center;
     gap: 7px;
     min-height: 42px;
@@ -936,12 +939,44 @@
     border: 1px solid var(--pfa-border);
     border-radius: 8px;
   }
-  #pfa-current-demo .pfa-destinations label:hover { background: var(--pfa-bg); }
+  #pfa-current-demo .pfa-destinations label:not(:has(:checked)):hover { background: var(--pfa-bg); }
   #pfa-current-demo .pfa-destinations label:has(input:checked) {
     border-color: var(--pfa-violet);
     background: color-mix(in srgb, var(--pfa-violet) 16%, var(--pfa-task-surface));
   }
-  #pfa-current-demo .pfa-destinations input { width: 16px; height: 16px; margin: 0; accent-color: var(--pfa-ui-accent); }
+  #pfa-current-demo .pfa-destinations input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    margin: 0;
+  }
+  #pfa-current-demo .pfa-destinations label:has(input:focus-visible) {
+    outline: 2px solid var(--pfa-ui-accent);
+    outline-offset: 1px;
+  }
+  #pfa-current-demo .pfa-destinations input + .pfa-icon {
+    color: var(--pfa-ui-accent);
+    visibility: hidden;
+    pointer-events: none;
+  }
+  #pfa-current-demo .pfa-destinations input:checked + .pfa-icon { visibility: visible; }
+  #pfa-current-demo .pfa-series-options .pfa-edit-impact {
+    margin-top: 8px;
+    font-size: 12px;
+    color: var(--pfa-muted);
+    line-height: 1.5;
+    text-wrap: pretty;
+  }
+  #pfa-current-demo .pfa-switch-track::before { transition: transform 120ms ease-out; }
+  #pfa-current-demo .pfa-destinations label { transition: background-color 100ms, border-color 100ms; }
+  #pfa-current-demo .pfa-destinations label .pfa-icon,
+  #pfa-current-demo .pfa-destinations label .pfa-icon svg { width: 18px; height: 18px; }
+  #pfa-current-demo .pfa-fields > * { min-width: 0; }
+  #pfa-current-demo .pfa-transfer-summary strong { font-weight: 600; }
+  @media (prefers-reduced-motion: reduce) {
+    #pfa-current-demo .pfa-destinations label, #pfa-current-demo .pfa-switch-track::before { transition: none; }
+  }
   @media (pointer: coarse) {
     #pfa-current-demo .pfa-destinations label { min-height: 44px; }
   }
@@ -1762,7 +1797,7 @@
     } else {
       const pending = isTransferPending(id);
       const canTransfer = !pending && state.projectOrder.some(project => project !== state.tasks[id].project);
-      popup.innerHTML = `<button class="cursor-interaction" type="button" data-action="rename" ${pending ? "disabled" : ""}>${icon("pencil")}Переименовать</button>
+      popup.innerHTML = `<button class="cursor-interaction" type="button" data-action="edit-task" aria-haspopup="dialog" ${pending ? "disabled" : ""}>${icon("pencil")}Редактировать задачу</button>
         <button class="cursor-interaction" type="button" data-action="duplicate" aria-haspopup="dialog">${icon("copy-plus")}Дублировать задачу</button>
         ${state.tasks[id].done ? `<button class="cursor-interaction" type="button" data-action="history-task" aria-haspopup="dialog">${icon("archive")}${pending ? "Завершить перенос" : "Перенести в историю"}</button>` : ""}
         <button class="cursor-interaction" type="button" data-action="move-project" aria-haspopup="dialog" ${canTransfer ? "" : "disabled"}>${icon("folder-input")}Перенести в другой проект</button>
@@ -1780,6 +1815,8 @@
   }
 
   function openDialog({ title, symbol, content, label, danger = false, isHistory = false, dismissOnBackdrop = false, onSubmit, source }) {
+    clearTimeout(flashTimer);
+    status.textContent = "";
     modal = { onSubmit, source, dismissOnBackdrop, pressedBackdrop: false };
     dialog.querySelector("h2").textContent = title;
     dialogSymbol.innerHTML = symbol;
@@ -1823,15 +1860,35 @@
     confirmButton.disabled = isOverLimit;
   }
 
+  function insertTasks(project, title, count, series, used, position) {
+    const rows = state.lists[project];
+    for (let offset = 0; offset < count; offset++) {
+      const item = { project, title, done: false };
+      if (series) {
+        item.series = series;
+        item.fileNumber = nextNumber(title, used);
+        used.add(activeName(item).toLowerCase());
+      }
+      const newId = state.nextId++;
+      state.tasks[newId] = item;
+      rows.splice(position + offset, 0, newId);
+    }
+    state.collapsedProjects = state.collapsedProjects.filter(key => key !== project);
+  }
+
   function namedTask({ project, id, source, copyFromGroup }) {
     const task = state.tasks[id];
     const isCopy = copyFromGroup !== undefined;
-    const isRename = Boolean(task) && !isCopy;
-    const creating = !isRename && !isCopy;
+    const editing = Boolean(task) && !isCopy;
+    const creating = !editing && !isCopy;
+    const editingActive = editing && !task.done;
+    const existingSession = editingActive && Boolean(task.series);
+    const inWork = editingActive && state.lists.today.includes(id);
+    const projectName = projectFor(project).name;
     let sessions = 2;
     openDialog({
-      title: isCopy ? "Дублировать задачу" : isRename ? "Переименовать задачу" : "Новая задача",
-      symbol: isCopy ? icon("copy-plus") : isRename ? icon("pencil") : icon("plus"),
+      title: isCopy ? "Дублировать задачу" : editing ? "Редактировать задачу" : "Новая задача",
+      symbol: isCopy ? icon("copy-plus") : editing ? icon("pencil") : icon("plus"),
       content: `${projectContext(projectFor(project))}
         <div class="pfa-task-name">
           <input id="pfa-task-name" name="taskName" type="text" value="${html(task ? displayName(task) : "")}" placeholder="Например, сессия откликов"
@@ -1841,8 +1898,8 @@
             <span id="pfa-task-name-count"></span>
           </div>
           <p id="pfa-task-name-error" class="pfa-task-name-error" role="alert"></p>
-        </div>${creating ? `<div class="pfa-series-options">
-          <label class="pfa-series-toggle cursor-interaction"><span>Повторяющаяся задача</span><input type="checkbox" name="repeat" role="switch" aria-controls="pfa-session-settings"><span aria-hidden="true" class="pfa-switch-track"></span></label>
+        </div>${creating || editingActive ? `<div class="pfa-series-options">
+          <label class="pfa-series-toggle cursor-interaction"><span>Повторяющаяся задача</span><input class="cursor-interaction" type="checkbox" name="repeat" role="switch" ${existingSession ? "checked" : 'aria-controls="pfa-session-settings"'}><span aria-hidden="true" class="pfa-switch-track"></span></label>
           <div class="pfa-session-settings" id="pfa-session-settings" hidden>
             <div><strong>Сессий за период</strong><p class="pfa-session-period">${state.start && state.end ? periodText() : "Период не выбран"}</p></div>
             <div class="pfa-stepper" role="group" aria-label="Количество сессий">
@@ -1850,64 +1907,90 @@
               <output aria-live="polite" aria-label="Сессий">2</output>
               <button type="button" class="cursor-interaction" data-delta="1" aria-label="Увеличить количество сессий">+</button>
             </div>
-          </div></div>` : ""}`,
+          </div>
+          <p class="pfa-edit-impact" aria-live="polite" hidden></p>
+        </div>` : ""}`,
       dismissOnBackdrop: true,
       source,
       onSubmit(values) {
         const value = values.get("taskName").trim();
-        const repeating = creating && values.has("repeat");
-        const name = repeating ? sessionBase(value) : editableBase(value, task);
+        const repeating = (creating || editingActive) && values.has("repeat");
+        const name = repeating ? sessionBase(value) : editingActive ? value : editableBase(value, task);
         if (!name) return "Введите название задачи";
         if (taskNameLength(name) > TASK_NAME_LIMIT) return TASK_NAME_LIMIT_ERROR;
         if (name.endsWith(".") || /[<>:"/\\|?*#\[\]^]/.test(name) || TASK_NAME_EXTENSION.test(name)
           || /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\.|$)/i.test(name)) {
           return "Введите название без недопустимых символов и расширения .md";
         }
-        const used = allocatedNames(project, isRename ? id : undefined);
-        const candidate = isRename ? activeName({ ...task, title: name }) : name;
+        const used = allocatedNames(project, editing ? id : undefined);
         if (isCopy && Object.values(state.lists).flat().some(taskId => {
           const other = state.tasks[taskId];
           return other.project === project && [name, value].some(label => displayName(other).trim().toLowerCase() === label.toLowerCase());
         })) return "В этом проекте уже есть задача с таким названием";
-        if (!repeating && (!isRename || !task.done) && used.has(candidate.toLowerCase())) {
-          if (!isRename || !task.series) return "В этом проекте уже есть файл с таким названием";
-          task.fileNumber = nextNumber(name, used);
+        if (!repeating && (!editing || !task.done) && used.has(name.toLowerCase())) {
+          return "В этом проекте уже есть файл с таким названием. Выберите другое имя.";
         }
         if (isCopy) return duplicateTask(copyFromGroup, id, name);
-        if (isRename) {
+        if (editing) {
+          if (repeating) {
+            const first = existingSession && !used.has(activeName({ ...task, title: name }).toLowerCase())
+              ? task.fileNumber : nextNumber(name, used);
+            task.title = name;
+            task.series ??= id;
+            task.fileNumber = first;
+            used.add(activeName(task).toLowerCase());
+            const extra = existingSession ? 0 : sessions - 1;
+            if (extra) {
+              const position = inWork ? 0 : state.lists[project].indexOf(id) + 1;
+              insertTasks(project, name, extra, task.series, used, position);
+            }
+            const word = { one: "сессия", few: "сессии", many: "сессий", other: "сессии" }[taskPlurals.select(extra)];
+            update(extra ? `В проекте «${projectName}» ещё ${extra} ${word}` : "Изменения сохранены");
+            return;
+          }
+          if (editingActive) {
+            delete task.fileNumber;
+            delete task.series;
+          }
           task.title = name;
           if (task.done) setCompletedName(state, task);
-          update("Задача переименована");
+          update("Изменения сохранены");
           return;
         }
-        const count = repeating ? sessions : 1;
-        const series = state.nextId;
-        for (let index = 0; index < count; index++) {
-          const newTask = { project, title: name, done: false };
-          if (repeating) {
-            newTask.series = series;
-            newTask.fileNumber = nextNumber(name, used);
-            used.add(activeName(newTask).toLowerCase());
-          }
-          const newId = state.nextId++;
-          state.tasks[newId] = newTask;
-          state.lists[project].push(newId);
-        }
-        state.collapsedProjects = state.collapsedProjects.filter(projectId => projectId !== project);
+        insertTasks(project, name, repeating ? sessions : 1, repeating ? state.nextId : null, used, state.lists[project].length);
         update(repeating ? `В проекте «${projectFor(project).name}» · ${numberOfTasks(activeTaskIds(project).length)}` : "Задача добавлена в список проекта");
       }
     });
     const input = fields.querySelector("[name=taskName]");
-    refreshTaskName(input);
-    input.addEventListener("input", () => refreshTaskName(input));
-    if (creating) {
+    const validate = () => {
+      refreshTaskName(input);
+      if (!input.value.trim()) confirmButton.disabled = true;
+    };
+    validate();
+    input.addEventListener("input", validate);
+    if (creating || editingActive) {
       const toggle = fields.querySelector('[name="repeat"]');
       const settings = fields.querySelector(".pfa-session-settings");
+      const impact = fields.querySelector(".pfa-edit-impact");
       const refresh = () => {
-        settings.hidden = !toggle.checked;
+        settings.hidden = !toggle.checked || existingSession;
         settings.querySelector("output").value = String(sessions);
         settings.querySelector('[data-delta="-1"]').disabled = sessions <= 1;
-        confirmButton.textContent = toggle.checked ? createLabel(sessions) : "Сохранить";
+        confirmButton.textContent = creating && toggle.checked ? createLabel(sessions) : "Сохранить";
+        impact.hidden = !editingActive || (!existingSession && !toggle.checked);
+        if (impact.hidden) return;
+        if (existingSession) {
+          impact.textContent = toggle.checked
+            ? "Изменения коснутся только этой сессии."
+            : "Эта сессия станет обычной задачей. Остальные сессии сохранятся.";
+        } else if (sessions === 1) {
+          impact.textContent = "Текущая задача станет первой сессией. Новых задач не появится.";
+        } else {
+          const extra = sessions - 1;
+          impact.textContent = inWork
+            ? `В работе останется одна сессия, ещё ${extra} ${taskPlurals.select(extra) === "one" ? "попадёт" : "попадут"} в проект «${projectName}».`
+            : "Текущая задача входит в это число. Новые сессии появятся сразу под ней.";
+        }
       };
       settings.addEventListener("click", event => {
         const button = event.target.closest("[data-delta]");
@@ -1915,7 +1998,16 @@
         sessions = Math.max(1, sessions + Number(button.dataset.delta));
         refresh();
       });
-      toggle.addEventListener("change", refresh);
+      toggle.addEventListener("change", () => {
+        if (existingSession) {
+          const title = input.value.trim();
+          const suffix = ` (${task.fileNumber})`;
+          if (toggle.checked && title && !title.endsWith(suffix)) input.value = title + suffix;
+          if (!toggle.checked && title.endsWith(suffix)) input.value = title.slice(0, -suffix.length).trimEnd();
+        }
+        refresh();
+        validate();
+      });
       refresh();
     }
   }
@@ -2091,6 +2183,7 @@
           ${destinations.map(project => `<label class="cursor-interaction">
             ${projectEmoji(project)}<span>${html(project.name)}</span>
             <input type="radio" name="destination" value="${project.id}" required>
+            ${icon("choice")}
           </label>`).join("")}
         </fieldset>`,
       label: "Перенести",
@@ -2322,7 +2415,7 @@
       case "history": sendToHistory(control); break;
       case "clean-history": cleanHistoryFiles(control); break;
       case "close": dialog.close(); break;
-      case "rename":
+      case "edit-task":
       case "duplicate":
         namedTask({
           project: state.tasks[selectedId].project,

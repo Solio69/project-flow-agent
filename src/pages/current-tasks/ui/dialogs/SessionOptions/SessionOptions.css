@@ -86,6 +86,14 @@
   font-size: 12px;
 }
 
+.pfa-current-tasks .pfa-series-options .pfa-edit-impact {
+  margin: 8px 0 0;
+  color: var(--pfa-muted);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
 .pfa-current-tasks .pfa-stepper {
   display: inline-flex;
   align-items: center;

@@ -117,11 +117,6 @@
   border-color: var(--pfa-name-error);
 }
 
-.pfa-current-tasks .pfa-create-fields input[type="radio"]:focus-visible {
-  outline: 2px solid var(--pfa-focus);
-  outline-offset: 2px;
-}
-
 @media (forced-colors: active) {
   .pfa-current-tasks .pfa-create-fields input:focus { outline: 2px solid Highlight; }
 }

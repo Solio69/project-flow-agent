@@ -1,3 +1,5 @@
+export const INITIAL_SESSIONS = { isEnabled: false, count: 2 };
+
 export const SESSION_COPY = {
   title: "Сессий за период",
   empty: "Период не выбран",

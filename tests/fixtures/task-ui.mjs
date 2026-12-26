@@ -14,6 +14,7 @@ export const taskComponents = {
   task: "Task",
   create: "dialogs/CreateTaskDialog",
   rename: "dialogs/RenameTaskDialog",
+  transfer: "dialogs/TaskTransferDialog",
   history: "dialogs/TaskHistoryDialog",
   toolbar: "TasksToolbar",
   noteLink: "NoteLink",
@@ -60,12 +61,34 @@ export const sessionDialog = {
   save: ">Сохранить</button>",
 };
 const archivedRename = renameCase(completedPath, true, completionArchiveCase.completedTitle);
+const activeRename = renameCase(oldPath, false, oldTitle);
+const sessionRename = { selection: { task: recurringTask, project: note }, expectedTitle: recurringTitle };
 export const renameDialogCases = [
   archivedRename,
-  { selection: { task: recurringTask, project: note }, expectedTitle: recurringTitle },
-  renameCase(oldPath, false, oldTitle),
+  sessionRename,
+  activeRename,
   renameCase(archiveTaskCase.taskPath, true, oldTitle),
 ];
+
+export const editDialog = {
+  heading: "Редактировать задачу",
+  active: activeRename.selection,
+  existing: sessionRename.selection,
+  completed: archivedRename.selection,
+  completedSession: { ...sessionRename.selection, task: { ...recurringTask, completed: true } },
+  switchOn: /<input(?=[^>]*role="switch")(?=[^>]*checked)[^>]*>/u,
+  sessionOnly: "Изменения коснутся только этой сессии.",
+  count: "Количество сессий",
+};
+
+export const transferDialog = {
+  selection: {
+    task: recurringTask,
+    owner: sessionDialog.project,
+    destinations: [{ title: "Блог", path: "Блог/Блог.md" }, { title: "Книги", path: "Книги/Книги.md" }],
+  },
+  radioWithMark: /<input[^>]*type="radio"[^>]*name="([^"]+)"[^>]*\/?><span class="pfa-icon" aria-hidden="true"><\/span><\/label>/gu,
+};
 
 export const pendingTransfer = {
   task: { ...archivedRename.selection.task, isHistoryTransferPending: true },

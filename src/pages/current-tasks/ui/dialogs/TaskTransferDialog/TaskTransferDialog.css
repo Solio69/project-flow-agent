@@ -24,7 +24,8 @@
 }
 
 .pfa-current-tasks .pfa-create-fields .pfa-transfer-projects label {
-  grid-template-columns: 21px minmax(0, 1fr) auto;
+  position: relative;
+  grid-template-columns: 21px minmax(0, 1fr) 18px;
   align-items: center;
   gap: 7px;
   min-block-size: 42px;
@@ -34,6 +35,10 @@
   border-radius: 8px;
   color: var(--pfa-text);
   font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.pfa-current-tasks .pfa-transfer-projects:enabled label {
   cursor: pointer;
 }
 
@@ -47,18 +52,33 @@
   outline-offset: 1px;
 }
 
-.pfa-current-tasks .pfa-transfer-projects:not(:disabled) label:hover {
+.pfa-current-tasks .pfa-transfer-projects:enabled label:not(:has(:checked)):hover {
   background-color: var(--pfa-bg);
 }
 
 .pfa-current-tasks .pfa-create-fields .pfa-transfer-projects input {
-  inline-size: 16px;
-  block-size: 16px;
-  min-block-size: 0;
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
   margin: 0;
-  padding: 0;
-  accent-color: var(--pfa-ui-accent);
-  box-shadow: none;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.pfa-current-tasks .pfa-transfer-projects input + .pfa-icon {
+  visibility: hidden;
+  color: var(--pfa-ui-accent);
+  pointer-events: none;
+}
+
+.pfa-current-tasks .pfa-transfer-projects input:checked + .pfa-icon {
+  visibility: visible;
+}
+
+@media (forced-colors: active) {
+  .pfa-current-tasks .pfa-transfer-projects label:has(input:checked) { border-color: Highlight; }
+  .pfa-current-tasks .pfa-transfer-projects label:has(input:focus-visible) { outline-color: Highlight; }
 }
 
 @media (pointer: coarse) {

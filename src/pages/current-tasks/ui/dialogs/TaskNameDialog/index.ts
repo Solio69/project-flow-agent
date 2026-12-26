@@ -1,1 +1,1 @@
-export { TaskNameDialog, type TaskNameProject } from "./TaskNameDialog";
+export { TaskNameDialog, type TaskNameOptions, type TaskNameProject } from "./TaskNameDialog";

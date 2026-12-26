@@ -1,6 +1,6 @@
 import { useId, useRef, useState, type FormEvent } from "react";
 import { ALERT_ROLE, RADIO_TYPE, SUBMIT_TYPE } from "../../../../../shared/lib/dom";
-import { CLOSE_ICON, ActionButton, Icon } from "../../../../../shared/ui";
+import { CHECK_ICON, CLOSE_ICON, ActionButton, Icon } from "../../../../../shared/ui";
 import { CLOSE_LABEL, EMPTY_STRING } from "../../../../../shared/lib";
 import { ProjectIcon } from "../../ProjectIcon";
 import { TASK_EDIT_COPY } from "../../../model/task-edit";
@@ -58,6 +58,7 @@ export function TaskTransferDialog({ selection: { task, owner, destinations }, t
   }
 
   function renderDestination({ path, title, emoji }: TaskProject, index: number) {
+    const isSelected = projectPath === path;
     return (
       <label key={path}>
         <ProjectIcon emoji={emoji} />
@@ -66,9 +67,10 @@ export function TaskTransferDialog({ selection: { task, owner, destinations }, t
           ref={index === 0 ? firstChoice : undefined}
           type={RADIO_TYPE}
           name={groupName}
-          checked={projectPath === path}
+          checked={isSelected}
           onChange={() => setProjectPath(path)}
         />
+        <Icon name={CHECK_ICON} />
       </label>
     );
   }

@@ -99,11 +99,23 @@ export function appendProjectTasks(markdown: string, headingLine: number, paths:
 }
 
 export function insertCopyAfterTask(markdown: string, task: TaskRow, path: string) {
+  return insertTasksAfterTask(markdown, task, [path]);
+}
+
+export function insertTasksAfterTask(markdown: string, task: TaskRow, paths: readonly string[]) {
   const { groups, diagnostics } = readEditableList(markdown);
   const group = findTaskGroup(groups, task);
   assertWritableGroup(group, diagnostics);
   const { line } = task;
-  return insertTaskRows(markdown, group, line, [path]);
+  return insertTaskRows(markdown, group, line, paths);
+}
+
+export function prependProjectTasks(markdown: string, headingLine: number, paths: readonly string[]) {
+  const { groups, diagnostics } = readEditableList(markdown);
+  const group = groups.find(({ line }) => line === headingLine);
+  if (!group || isTodayGroup(group)) throw new TaskEditError(projectMissing);
+  assertWritableGroup(group, diagnostics);
+  return insertTaskRows(markdown, group, headingLine, paths);
 }
 
 function insertTaskRows(markdown: string, group: CurrentTaskGroup, anchor: number, paths: readonly string[]) {

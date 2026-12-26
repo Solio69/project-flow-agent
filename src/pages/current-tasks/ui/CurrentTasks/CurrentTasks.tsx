@@ -116,7 +116,8 @@ export function CurrentTasks({
   const pageHeading = useRef<HTMLHeadingElement>(null);
   const panels = useRef<HTMLDivElement>(null);
   const isReady = isKindReady(state);
-  const sourcePath = isReady ? state.document.sourcePath : undefined;
+  const taskDocument = isReady ? state.document : undefined;
+  const { sourcePath, period } = taskDocument ?? {};
   const sourceNote = { title, link: sourcePath, notePath: sourcePath };
   const isListHidden = isHistoryOpen || isStatisticsOpen;
   const hiddenListScrollTop = isHistoryOpen ? historyReturnScroll : isStatisticsOpen ? statisticsReturnScroll : undefined;
@@ -151,10 +152,10 @@ export function CurrentTasks({
     }
     : undefined;
   const requestRenameTask: RequestRenameTask | undefined = isReady && onRenameTask
-    ? (task, project, control) => {
+    ? (selection, control) => {
       taskActionFocus.current = getTaskActionFocus(control);
       const { document: { sourceMarkdown } } = state;
-      setRenameSelection({ task, project, sourceMarkdown });
+      setRenameSelection({ ...selection, sourceMarkdown });
     }
     : undefined;
   const requestTransferTask: RequestTransferTask | undefined = onTransferTask
@@ -361,7 +362,7 @@ export function CurrentTasks({
       <div id={statisticsId} hidden={!isStatisticsOpen}>
         {isStatisticsOpen && (
           <TaskStatistics
-            document={isReady ? state.document : undefined}
+            document={taskDocument}
             headingRef={statisticsHeading}
           />
         )}
@@ -369,14 +370,19 @@ export function CurrentTasks({
       {createProject && (
         <CreateTaskDialog
           project={createProject}
-          period={isReady ? state.document.period : undefined}
+          period={period}
           createTask={onCreateTask}
           onClose={closeCreateDialog}
         />
       )}
       {renderDuplicateDialog()}
       {renameSelection && (
-        <RenameTaskDialog selection={renameSelection} renameTask={onRenameTask} onClose={() => setRenameSelection(undefined)} />
+        <RenameTaskDialog
+          selection={renameSelection}
+          period={period}
+          renameTask={onRenameTask}
+          onClose={() => setRenameSelection(undefined)}
+        />
       )}
       {transferSelection && (
         <TaskTransferDialog selection={transferSelection} transferTask={onTransferTask} onClose={closeTransferDialog} />
