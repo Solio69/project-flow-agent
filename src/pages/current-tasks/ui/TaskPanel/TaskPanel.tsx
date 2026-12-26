@@ -3,12 +3,14 @@ import {
   useLayoutEffect,
   useRef,
   type MouseEventHandler,
+  type ReactNode,
 } from "react";
 import {
   BUTTON_TYPE,
   DIALOG_POPUP,
   FOCUS_WITHOUT_SCROLL,
   OMIT_FROM_TAB_ORDER,
+  POLITE_LIVE,
   TRUE_STRING,
 } from "../../../../shared/lib/dom";
 import { PLUS_ICON, ActionButton, Icon } from "../../../../shared/ui";
@@ -91,6 +93,7 @@ export function TaskPanel({
   onCopyTaskPath,
   onRequestDisbandToday,
   projectGroups,
+  projectGrip,
 }: {
   group: LinkedTaskGroup;
   today: boolean;
@@ -111,10 +114,12 @@ export function TaskPanel({
   onCopyTaskPath?: CopyTaskPath;
   onRequestDisbandToday?: (control: HTMLButtonElement) => void;
   projectGroups: LinkedTaskGroup[];
+  projectGrip?: ReactNode;
 }) {
   const { kind, title, tasks, notePath, link, projectEmoji } = group;
   const { active, completed } = partitionTasksByCompletion(tasks);
-  const isGripAvailable = active.length >= MIN_TASKS_FOR_GRIP;
+  const activeCount = active.length;
+  const isGripAvailable = activeCount >= MIN_TASKS_FOR_GRIP;
   const reorderTask = isGripAvailable ? onReorderTask : undefined;
   const {
     tasks: orderedActive,
@@ -129,6 +134,8 @@ export function TaskPanel({
   const visibleTasks = isCompletedVisible
     ? [...orderedActive, ...completed]
     : orderedActive;
+  const totalCount = tasks.length;
+  const headingCount = taskCountText(isToday ? totalCount : activeCount);
   const taskCount = visibleTasks.length;
   const reorderByKey = reorderTask ? onKeyDown : undefined;
   const isCompletedSectionHidden = !isCompletedVisible && completed.length > 0;
@@ -149,7 +156,7 @@ export function TaskPanel({
       : undefined;
   const archiveLabel = `${archive}${quotedTitle}`;
   const copyLabel = `${copyPath}${quotedTitle}`;
-  const isDisbandAvailable = Boolean(tasks.length && onRequestDisbandToday);
+  const isDisbandAvailable = Boolean(totalCount && onRequestDisbandToday);
   const taskOccurrences = new Map<string, number>();
   const requestDisband: MouseEventHandler<HTMLButtonElement> | undefined = isDisbandAvailable
     ? ({ currentTarget }) => onRequestDisbandToday?.(currentTarget)
@@ -195,14 +202,11 @@ export function TaskPanel({
         : `${occurrence}${LIST_KEY_SEPARATOR}${identity}`;
     const renameFromButton: TaskFromButton | undefined = onRequestRenameTask
       ? (selected, control) =>
-          onRequestRenameTask(
-            selected,
-            {
-              title: project ?? title,
-              emoji: isToday ? taskEmoji : projectEmoji,
-            },
-            control,
-          )
+          onRequestRenameTask({
+            task: selected,
+            isToday,
+            project: { title: project ?? title, emoji: isToday ? taskEmoji : projectEmoji },
+          }, control)
       : undefined;
     const taskProjects =
       (onRequestTransferTask || onRequestArchiveTask || onRequestDuplicateTask) &&
@@ -329,13 +333,15 @@ export function TaskPanel({
       data-section={kind}
       data-project-tone={appearance?.tone}
       data-project-path={notePath}
+      data-project-order-line={projectGrip ? group.line : undefined}
       aria-label={title}
     >
       <header className="pfa-panel-heading">
+        {projectGrip}
         {!isToday && renderProjectLead()}
         <h3 tabIndex={OMIT_FROM_TAB_ORDER}>
           <NoteLink note={group} onOpenNote={onOpenNote} />
-          {isToday && <>{SPACE}<span className="pfa-today-count" aria-live="polite">{taskCountText(group.tasks.length)}</span></>}
+          {SPACE}<span className="pfa-heading-count" aria-live={POLITE_LIVE}>{headingCount}</span>
           {!isToday && <CopyNotePathButton label={copyLabel} note={group} onCopyPath={onCopyTaskPath} />}
         </h3>
         {isToday ? renderTodayControls() : renderProjectControls()}

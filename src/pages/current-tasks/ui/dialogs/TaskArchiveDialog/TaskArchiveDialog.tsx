@@ -3,7 +3,7 @@ import { CLOSE_LABEL, EMPTY_STRING } from "../../../../../shared/lib";
 import { ALERT_ROLE, SUBMIT_TYPE } from "../../../../../shared/lib/dom";
 import { ActionButton, CLOSE_ICON, Icon } from "../../../../../shared/ui";
 import {
-  TASK_ARCHIVE_COPY, TASK_ARCHIVE_ICON, type ArchiveReceipt, type ArchiveSelection, type ArchiveTask,
+  TASK_ARCHIVE_COPY, TASK_ARCHIVE_ICON, type ArchiveReceipt, type ArchiveRetry, type ArchiveSelection, type ArchiveTask,
 } from "../../../model/task-archive";
 import { TASK_EDIT_COPY } from "../../../model/task-edit";
 import { ProjectIcon } from "../../ProjectIcon";
@@ -26,7 +26,7 @@ export function TaskArchiveDialog({ selection: { task, owner }, archiveTask, onC
   const detailId = useId();
   const [isBusy, setIsBusy] = useState(false);
   const [message, setMessage] = useState(EMPTY_STRING);
-  const [pending, setPending] = useState<ArchiveReceipt>();
+  const [pending, setPending] = useState<ArchiveRetry>();
   const confirmation = pending ? retryListUpdate : submit;
   const progress = pending ? updating : saving;
   const submitLabel = isBusy ? progress : confirmation;

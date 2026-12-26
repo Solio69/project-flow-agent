@@ -3,38 +3,41 @@ import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { runInNewContext } from "node:vm";
 import { test } from "node:test";
-import { build } from "esbuild";
 import { cloneElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { historyDateConflictCase, historyFile, historyTransferCase } from "./fixtures/task-history.mjs";
+import { loadTaskComponent, taskComponents } from "./fixtures/task-ui.mjs";
+import { recurringCreation } from "./fixtures/task-creation-sessions.mjs";
+import { archiveReading } from "./fixtures/archive-reading.mjs";
+import {
+  historyActiveFilenameCase, historyCleanupCase, historyDateConflictCase, historyFile, historyScreen, historyTaskLine, historyTransferCase,
+  legacyRecordedTask, markedHistoryCase, recordedTask, reusedArchiveCase,
+} from "./fixtures/task-history.mjs";
 import { appendExternalListEdit, createClipboardFixture, createCurrentTasksFixture } from "./fixtures/current-tasks.mjs";
 import {
   createTaskAlreadyToday, createTaskMarkdown, danglingCreateTaskMarkdown, danglingHeadingTaskMarkdown, duplicateCases,
   aliasedBlogTasks, ambiguousCompletion, ambiguousMoveCases, completedBeforeAnnotation, completedMove, completionAcrossAnnotation, completionAlongsideAnnotation,
   completionArchiveRoundTrip, completionBeforeBrokenHeading, completionCases, completionOrderCases, completionWithOneActiveTask,
+  commentedProjectOrder,
   completeTodayCase, completionDateDisplay, completionOriginUpdate, completionWithShortLink, completionWithTwoTasks, disbandTodayCase, duplicatedCompletion, externalListEdit,
   legacyArchivedToday, legacyRootCompletion, legacyTodayCompletionOrder, standardCompletionArchive,
   moveAfterComment, moveCases, moveWithDuplicatePeriod, moveWithReference, obsoleteTasks, propertyTasks,
-  periodChange, periodWithYamlBlock, readOnlyPeriodCases, renameWithAlias, renameWithoutAliasCases,
+  periodChange, periodWithYamlBlock, projectHeadingCountCase, readOnlyPeriodCases, renameWithAlias, renameWithoutAliasCases,
   reorderCases, reorderInsideEdgeText, reorderedBlogPanels, reorderWithEdgeText, repeatedBlogPanels,
   taskWithTitlePrefix, transferTaskCases,
-  archiveTaskCases, lateCompletionDateUpdate, transferWithAmbiguousToday, transferWithShortLink,
+  archiveTaskCases, lateCompletionDateUpdate, readHeadingCounts, transferWithAmbiguousToday, transferWithShortLink,
 } from "./fixtures/current-tasks-markdown.mjs";
 import {
-  createTaskCase,
-  aliasedBlogExpected, collapsedProjectSettings, completedVisibilityCases, completionArchiveCase, completionFeedback, currentTasksExpected, differentTaskNoteMarkdown, iconizeFixture,
+  createTaskCase, moveCompletedRowToBlog, systemTrashCase,
+  aliasedBlogExpected, collapsedProjectSettings, completedVisibilityCases, completionArchiveCase, completionFeedback, completionSafetyCases, currentTasksExpected, differentTaskNoteMarkdown, iconizeFixture,
   moveFeedback, moveProjectConflict, notePathCopy, projectLinkCase, reorderTasks, repeatedProjectPanels, sourceNotePaths, taskCheckboxLabel, taskCompletionOrder, taskGripWithIcon, taskNoteMarkdown, tasksDesign,
-  activeTaskOrder, archiveTaskCase, existingPluginSettings, renameTaskCase, statisticsButton, statisticsNavigation, taskFileMove, taskTitleBoundary, transferTaskCase, visiblePluginSettings, visibleTaskOrderBeforeWrite, watchFixture,
+  activeTaskOrder, archiveTaskCase, existingPluginSettings, longTrashNameCases, renameTaskCase, statisticsButton, statisticsNavigation, taskFileMove, taskTitleBoundary, transferTaskCase, visiblePluginSettings, visibleTaskOrderBeforeWrite, watchFixture,
 } from "./fixtures/scaffold-data.mjs";
 
-const require = createRequire(import.meta.url);
 const project = fileURLToPath(new URL("../", import.meta.url));
 const {
   buildScript, scriptFiles, environmentFile, environmentVariable, configuredWatchOption,
@@ -48,57 +51,1004 @@ const {
 } = currentTasksExpected;
 const { note: projectLinkNote, middleButton, rightButton } = projectLinkCase;
 const config = join(project, buildScript);
+const { stagedPrefix, stagedPath, maxWindowsPath, maxNameBytes, withBom } = systemTrashCase;
+const { charts, fullBar, unrelatedPath, taskRows, draftLink, twoCompleted } = historyCleanupCase;
 
-test("архивирование сохраняет файл и убирает только выбранную строку из обоих списков", async (t) => {
-  const { taskPath } = archiveTaskCase;
+function currentProps(mounts) {
+  return mounts.at(-1).element.props;
+}
+
+function currentTask(mounts, path) {
+  return currentRows(mounts).find(({ notePath }) => !path || notePath === path);
+}
+
+function currentRows(mounts) {
+  return currentProps(mounts).state.document.groups.flatMap(({ tasks }) => tasks);
+}
+
+function historyRows(mounts) {
+  return currentProps(mounts).state.document.historyGroups.flatMap(({ tasks }) => tasks);
+}
+
+async function openCompletedSafetyCase(t, markdown = transferTaskCases[0].markdown) {
+  const fixture = await openTasksFixture(t, markdown);
+  const { mounts, controls, activeLeaf } = fixture;
+  controls.taskMarkdown = completionArchiveCase.body;
+  await currentProps(mounts).onSetCompleted(currentTask(mounts, renameTaskCase.oldPath), true);
+  const task = currentTask(mounts, completionArchiveCase.completedPath);
+  assert.ok(task?.completed);
+  return { ...fixture, vault: activeLeaf.app.vault, task };
+}
+
+async function interruptHistoryWrite({ controls, mounts, task }) {
+  const original = controls.beforeProcess;
+  controls.beforeProcess = () => { throw new Error(historyTransferCase.beforeFailure); };
+  try {
+    const { moved, failures } = await currentProps(mounts).onMoveToHistory(task);
+    assert.equal(moved, 0);
+    assert.equal(failures.length, 1);
+  } finally {
+    controls.beforeProcess = original;
+  }
+}
+
+test("012 автозамена ссылок Obsidian не переписывает старую историю при смене имени нового файла", async (t) => {
+  const { current } = archiveReading;
+  const { props, controls, history, mounts, vault } = await openHistoryFixture(t, current);
+  const { path, earlierHistory } = reusedArchiveCase;
+  const { renamedCompletedPath } = completionArchiveCase;
+  controls.beforeRenameLinks = () => vault.process(history, (text) => text.replaceAll(path, renamedCompletedPath));
+  const [task] = currentRows(mounts);
+  const result = await props().onRenameTask({ task, title: renameTaskCase.newTitle, sourceMarkdown: controls.markdown });
+  assert.ok(result.ok, result.message);
+  assert.equal(await vault.read(history), earlierHistory);
+  assert.equal(currentTask(mounts, renamedCompletedPath).id, task.id);
+  assert.equal(historyRows(mounts)[0].notePath, undefined);
+});
+
+test("012 восстановление пропущенного дня на повторном пути выбирает строку по полному ID", async (t) => {
+  const { missingSecondDay, earlierDay, day, id, earlierId, earlierHistory } = reusedArchiveCase;
+  const { props, history, vault, mounts } = await openHistoryFixture(t, {
+    ...archiveReading.current, historyMarkdown: missingSecondDay,
+  });
+  const result = await props().onMoveToHistory();
+  assert.equal(result.moved, 1, JSON.stringify(result.failures));
+  assert.ok((await vault.read(history)).startsWith(earlierHistory));
+  const records = historyRows(mounts);
+  assert.equal(records.length, 2);
+  assert.equal(records.find((entry) => entry.id === earlierId)?.completedAt, earlierDay);
+  const current = records.find((entry) => entry.id === id);
+  assert.equal(current?.completedAt, day);
+  assert.equal(current?.isCompletionRecorded, true);
+});
+
+test("012 текущая строка без маркера не даёт удалить новый файл на повторно занятом пути", async (t) => {
+  const { mounts, vault, props } = await openHistoryFixture(t, archiveReading.legacyPlain);
+  const [task] = currentRows(mounts);
+  assert.equal(task.id, undefined);
+  assert.equal((await props().onMoveToHistory()).moved, 0);
+  assert.ok(vault.getFileByPath(reusedArchiveCase.path));
+});
+
+test("012 латинское слово после тире остаётся частью обычного имени", async (t) => {
+  const { literalTitle, literalArchive } = archiveReading;
+  const [{ unchecked, originalPath }] = completionArchiveRoundTrip;
+  const { mounts, controls, note } = await openTasksFixture(t, unchecked, { taskNotePath: originalPath });
+  const task = currentTask(mounts);
+  const result = await currentProps(mounts).onRenameTask({ task, title: literalTitle, sourceMarkdown: controls.markdown });
+  assert.ok(result.ok, result.message);
+  await completeFirstTask(mounts);
+  assert.equal(note.path, literalArchive);
+  const completed = currentTask(mounts);
+  assert.equal(completed.id, task.id);
+  assert.equal((await currentProps(mounts).onMoveToHistory(completed)).moved, 1);
+  assert.equal(historyRows(mounts)[0].title, literalTitle);
+});
+
+test("012 две прежние ссылки без ID открывают одну заметку и дают одно выполнение", async (t) => {
+  const { legacyPair, period, oneCompleted } = archiveReading;
+  const { mounts, props, openedNotes } = await openHistoryFixture(t, legacyPair);
+  const records = historyRows(mounts);
+  assert.equal(records.length, 2);
+  for (const entry of records) {
+    assert.equal(entry.notePath, reusedArchiveCase.path);
+    assert.equal(entry.id, undefined);
+  }
+  await props().onChangePeriod(period);
+  await props().onOpenStatistics();
+  assert.match(mounts.at(-1).markup, oneCompleted);
+  await props().onOpenHistory();
+  await props().onOpenHistoryNote(records[1].link, true, records[1]);
+  assert.deepEqual(openedNotes, [reusedArchiveCase.path]);
+});
+
+test("012 история двух ID по одному адресу сохраняет оба графика после очистки", async (t) => {
+  const { transferred, period } = archiveReading;
+  const { mounts, props, activeLeaf, history, vault } = await openHistoryFixture(t, transferred);
+  await props().onChangePeriod(period);
+  const renderCharts = async () => {
+    await props().onOpenStatistics();
+    const { markup } = mounts.at(-1);
+    assert.match(markup, twoCompleted);
+    const result = charts(markup);
+    assert.ok(result?.includes(fullBar));
+    await activeLeaf.goBack();
+    return result;
+  };
+  const before = await renderCharts();
+  assert.equal((await props().onCleanCompleted()).moved, 1);
+  assert.equal(await vault.read(history), transferred.historyMarkdown);
+  assert.equal(await renderCharts(), before);
+  assert.ok(historyRows(mounts).every(({ notePath }) => !notePath));
+});
+
+test("012 длинное имя обычной задачи сокращается без ID и восстанавливается после возврата", async (t) => {
+  const { longActivePath, longArchive, windowsBase } = archiveReading;
+  const [, { unchecked, originalPath }] = completionArchiveRoundTrip;
+  const list = unchecked.replace(originalPath, longActivePath);
+  const { mounts, note, controls } = await openTasksFixture(t, list, { taskNotePath: longActivePath });
+  controls.windowsTrashBasePath = windowsBase;
+  await completeFirstTask(mounts);
+  assert.match(note.path, longArchive);
+  assert.ok(`${windowsBase}/${note.path}`.length <= maxWindowsPath);
+  assert.ok(controls.markdown.includes(completionArchiveCase.completedLink(note.path)));
+  await currentProps(mounts).onSetCompleted(currentTask(mounts), false);
+  assert.equal(note.path, longActivePath);
+});
+
+test("012 обычная задача пересчитывает суффикс при переименовании и смене проекта", async (t) => {
+  const { mounts, task, vault, controls } = await openCompletedSafetyCase(t);
+  const { renamedCompletedPath, occupiedRenamedPath, occupiedOtherPath } = completionArchiveCase;
+  const { projectArchive, foreignMarkdown, movedCompletedPath } = completionSafetyCases;
+  const { oldTitle, newTitle } = renameTaskCase;
+  const rename = (title) => currentProps(mounts).onRenameTask({
+    task: currentRows(mounts).find(({ id }) => id === task.id), title, sourceMarkdown: controls.markdown,
+  });
+  const local = await vault.create(renamedCompletedPath, foreignMarkdown);
+  assert.equal((await rename(newTitle)).taskPath, occupiedRenamedPath);
+  assert.equal((await rename(oldTitle)).taskPath, task.notePath);
+  await vault.createFolder(projectArchive);
+  const remote = await vault.create(movedCompletedPath, foreignMarkdown);
+  const result = await currentProps(mounts).onTransferTask({
+    task: currentTask(mounts, task.notePath), projectPath: transferTaskCase.projectPath,
+  });
+  assert.ok(result.ok, result.message);
+  const moved = currentTask(mounts, occupiedOtherPath);
+  assert.equal(moved.id, task.id);
+  await currentProps(mounts).onSetCompleted(moved, false);
+  assert.equal(currentTask(mounts, transferTaskCase.taskPath).id, task.id);
+  assert.equal(await vault.read(local), foreignMarkdown);
+  assert.equal(await vault.read(remote), foreignMarkdown);
+});
+
+test("012 чтение по полному пути переживает запаздывание индекса и кэша после миграции", async (t) => {
+  const { current, earlierBody } = archiveReading;
+  const { path, id, earlierId } = reusedArchiveCase;
+  const { activeLeaf, props, vault, emitModify, mounts } = await openHistoryFixture(t, current);
+  const { metadataCache } = activeLeaf.app;
+  const resolve = metadataCache.getFirstLinkpathDest.bind(metadataCache);
+  metadataCache.getFirstLinkpathDest = (link, from) => link === path ? null : resolve(link, from);
+  await emitModify();
+  assert.equal(currentTask(mounts, path)?.id, id);
+  const cachedRead = vault.cachedRead.bind(vault);
+  vault.cachedRead = (file) => file.path === path ? earlierBody : cachedRead(file);
+  await emitModify();
+  assert.equal(currentTask(mounts, path)?.id, id);
+  const [record] = historyRows(mounts);
+  assert.equal(record.id, earlierId);
+  assert.equal(record.notePath, undefined);
+  assert.equal(props().state.document.isHistoryUnavailable, undefined);
+});
+
+test("012 новая строка и её история читаются при устаревших снимках обеих заметок", async (t) => {
+  const { current, transferred } = archiveReading;
+  const { path, id } = reusedArchiveCase;
+  const { props, vault, emitModify, mounts } = await openHistoryFixture(t, transferred);
+  const { sourcePath } = props().state.document;
+  const cachedRead = vault.cachedRead.bind(vault);
+  vault.cachedRead = (file) => {
+    if (file.path === sourcePath) return current.markdown;
+    if (file.path === historyFile) return current.historyMarkdown;
+    return cachedRead(file);
+  };
+  await emitModify();
+  assert.equal(currentRows(mounts).length, 0);
+  const [first, second] = historyRows(mounts);
+  assert.equal(first.notePath, undefined);
+  assert.equal(second?.id, id);
+  assert.equal(second.notePath, path);
+});
+
+test("012 старый обработчик истории не открывает другую задачу по тому же пути", async (t) => {
+  const { props, controls, openedNotes, mounts } = await openHistoryFixture(t, archiveReading.previous);
+  await props().onOpenHistory();
+  const [entry] = historyRows(mounts);
+  assert.equal(entry.notePath, reusedArchiveCase.path);
+  controls.taskMarkdown = reusedArchiveCase.body;
+  await props().onOpenHistoryNote(entry.link, true, entry);
+  assert.deepEqual(openedNotes, []);
+});
+
+test("012 предыдущая историческая запись по тому же пути не блокирует переименование новой задачи", async (t) => {
+  const { props, controls, mounts } = await openHistoryFixture(t, archiveReading.current);
+  const [task] = currentRows(mounts);
+  const result = await props().onRenameTask({ task, title: renameTaskCase.newTitle, sourceMarkdown: controls.markdown });
+  assert.ok(result.ok, result.message);
+  assert.equal(result.taskPath, completionArchiveCase.renamedCompletedPath);
+  assert.equal(historyRows(mounts)[0].notePath, undefined);
+});
+
+test("012 замена файла во время чтения новой ссылки истории не оставляет доступ к чужой задаче", async (t) => {
+  const { path, body, history: historyMarkdown, foreignBody, id } = markedHistoryCase;
+  const { mounts, controls, vault, history, emitModify } = await openHistoryFixture(t, {
+    markdown: historyTransferCase.after,
+  });
+  const file = await vault.create(path, body);
+  await vault.process(history, () => historyMarkdown);
+  const reading = Promise.withResolvers();
+  const proceed = Promise.withResolvers();
+  controls.afterTaskSnapshot = (note) => {
+    if (note !== file) return;
+    controls.afterTaskSnapshot = undefined;
+    reading.resolve();
+    return proceed.promise;
+  };
+  const earlier = emitModify(history);
+  await reading.promise;
+  await vault.process(file, () => foreignBody);
+  await emitModify(file);
+  proceed.resolve();
+  await earlier;
+  await new Promise(setImmediate);
+  const [record] = historyRows(mounts);
+  assert.equal(record.id, id);
+  assert.equal(record.notePath, undefined);
+});
+
+test("012 прежняя историческая ссылка без ID остаётся доступной до подмены заметки", async (t) => {
+  const { mounts, controls, note, props, emitModify } = await openHistoryFixture(t, archiveReading.legacy);
+  assert.equal(historyRows(mounts)[0].notePath, reusedArchiveCase.path);
+  assert.equal((await props().onCleanCompleted()).moved, 0);
+  controls.taskMarkdown = reusedArchiveCase.body;
+  await emitModify(note);
+  const [record] = historyRows(mounts);
+  assert.equal(record.id, undefined);
+  assert.equal(record.notePath, undefined);
+  assert.equal((await props().onCleanCompleted()).moved, 0);
+});
+
+test("012 обычная задача сохраняет имя при выполнении и получает суффикс только при коллизии", async (t) => {
+  const { completedPath, occupiedCompletedPath, completedLink, body } = completionArchiveCase;
+  const { oldPath, oldTitle } = renameTaskCase;
+  const { foreignMarkdown } = completionSafetyCases;
+  for (const isOccupied of [false, true]) {
+    const { mounts, controls, activeLeaf } = await openTasksFixture(t, transferTaskCases[0].markdown);
+    const { vault } = activeLeaf.app;
+    controls.taskMarkdown = body;
+    const foreign = isOccupied && await vault.create(completedPath, foreignMarkdown);
+    const target = isOccupied ? occupiedCompletedPath : completedPath;
+    await currentProps(mounts).onSetCompleted(currentTask(mounts, oldPath), true);
+    assert.ok(controls.markdown.includes(completedLink(target)), controls.markdown);
+    const task = currentTask(mounts, target);
+    assert.equal(task.id, taskId);
+    if (!isOccupied) assert.equal(task.title, oldTitle);
+    await currentProps(mounts).onSetCompleted(task, false);
+    assert.equal(currentTask(mounts, oldPath).title, oldTitle);
+    if (foreign) assert.equal(await vault.read(foreign), foreignMarkdown);
+  }
+});
+
+test("011 частичный перенос восстанавливает статус и блокирует изменения из устаревшей формы", async (t) => {
+  const fixture = await openCompletedSafetyCase(t);
+  const { mounts, task, controls, vault, notices, trashed, leaves, ribbonClick } = fixture;
+  const before = currentProps(mounts);
+  const source = controls.markdown;
+  await vault.createFolder(completionSafetyCases.projectArchive);
+  await interruptHistoryWrite(fixture);
+  const history = vault.getFileByPath(historyFile);
+  const saved = await vault.read(history);
+  const initialNote = await vault.read(vault.getFileByPath(task.notePath));
+  const renamed = await before.onRenameTask({ task, title: renameTaskCase.newTitle, sourceMarkdown: source });
+  assert.equal(renamed.ok, false);
+  assert.equal((await before.onTransferTask({ task, projectPath: transferTaskCase.projectPath })).ok, false);
+  assert.equal((await currentProps(mounts).onTransferTask({
+    task: { ...task, completed: false }, projectPath: transferTaskCase.projectPath,
+  })).ok, false);
+  assert.equal((await before.onArchiveTask({ task })).ok, false);
+  await before.onSetCompleted(task, false);
+  assert.match(notices.at(-1), completionSafetyCases.finishTransferMessage);
+  assert.equal(controls.markdown, source);
+  assert.equal(await vault.read(history), saved);
+  assert.equal(await vault.read(vault.getFileByPath(task.notePath)), initialNote);
+  assert.equal(trashed.length, 0);
+
+  await leaves.pop().view.onClose();
+  await ribbonClick();
+  const pending = currentTask(mounts, task.notePath);
+  assert.equal(pending.isHistoryTransferPending, true);
+  assert.equal((await currentProps(mounts).onMoveToHistory(pending)).moved, 1);
+  assert.equal(await vault.read(history), saved);
+  assert.equal(currentTask(mounts, task.notePath), undefined);
+});
+
+test("011 завершение из устаревшего диалога не создаёт исчезнувшую запись истории", async (t) => {
+  const fixture = await openCompletedSafetyCase(t);
+  const { mounts, task, controls, vault } = fixture;
+  await interruptHistoryWrite(fixture);
+  const history = vault.getFileByPath(historyFile);
+  const source = controls.markdown;
+  const selection = { ...task, isHistoryTransferPending: true };
+  await vault.process(history, () => "");
+  const result = await currentProps(mounts).onMoveToHistory(selection);
+  assert.equal(result.moved, 0);
+  assert.equal(result.failures.length, 1);
+  assert.equal(await vault.read(history), "");
+  assert.equal(controls.markdown, source);
+});
+
+test("011 спорная ссылка, проект и даты оставляют историю и текущую строку на месте", async (t) => {
+  for (const changeHistory of completionSafetyCases.historyTransferConflictVariants) {
+    const fixture = await openCompletedSafetyCase(t);
+    const { mounts, task, controls, vault, emitModify } = fixture;
+    await interruptHistoryWrite(fixture);
+    const selected = currentTask(mounts, task.notePath);
+    assert.equal(selected.isHistoryTransferPending, true);
+    const history = vault.getFileByPath(historyFile);
+    const source = controls.markdown;
+    const original = await vault.read(history);
+    const changed = changeHistory(original, task);
+    assert.notEqual(changed, original);
+    await vault.process(history, () => changed);
+    await emitModify(history);
+    assert.equal(currentTask(mounts, task.notePath).isHistoryTransferPending, undefined);
+    assert.equal((await currentProps(mounts).onArchiveTask({ task })).ok, false);
+    const result = await currentProps(mounts).onMoveToHistory(selected);
+    assert.equal(result.moved, 0);
+    assert.equal(result.failures.length, 1);
+    assert.equal(await vault.read(history), changed);
+    assert.equal(controls.markdown, source);
+  }
+});
+
+test("011 повтор из старого снимка сохраняет строку при смене подтверждённой даты", async (t) => {
+  const fixture = await openCompletedSafetyCase(t);
+  const { mounts, task, controls, vault, emitModify } = fixture;
+  await interruptHistoryWrite(fixture);
+  const before = currentProps(mounts);
+  const selected = currentTask(mounts, task.notePath);
+  const source = controls.markdown;
+  const history = vault.getFileByPath(historyFile);
+  const changed = await vault.process(history, (markdown) => completionSafetyCases.changeConfirmedDate(markdown, task));
+  assert.equal((await before.onMoveToHistory(selected)).moved, 0);
+  assert.equal(controls.markdown, source);
+  assert.equal(await vault.read(history), changed);
+
+  await emitModify(history);
+  const latest = currentTask(mounts, task.notePath);
+  assert.equal(latest.isHistoryTransferPending, true);
+  assert.equal((await currentProps(mounts).onMoveToHistory(latest)).moved, 1);
+  assert.equal(await vault.read(history), changed);
+});
+
+test("011 пакет завершает частичный перенос и отдельно переносит соседа с тем же старым псевдонимом", async (t) => {
+  const fixture = await openCompletedSafetyCase(t);
+  const { mounts, task, controls, vault, emitModify } = fixture;
+  await interruptHistoryWrite(fixture);
+  const { historyNeighborPath: notePath, historyNeighborTitle, completedRow, historyRow, writeDatedNeighbor } = completionSafetyCases;
+  await vault.create(notePath, writeDatedNeighbor(task.completedAt));
+  controls.markdown = controls.markdown.replace(completedRow,
+    (row) => `${row}\n${historyRow({ notePath, title: task.title })}`);
+  await emitModify();
+  assert.equal(currentTask(mounts, notePath).isHistoryTransferPending, undefined);
+  assert.equal(currentTask(mounts, task.notePath).isHistoryTransferPending, true);
+  const { moved, failures } = await currentProps(mounts).onMoveToHistory();
+  assert.equal(moved, 2, JSON.stringify(failures));
+  assert.equal(failures.length, 0);
+  const records = currentProps(mounts).state.document.historyGroups.flatMap(({ tasks }) => tasks);
+  assert.deepEqual(Array.from(records, ({ title }) => title), [task.title, historyNeighborTitle]);
+  assert.equal(new Set(records.map(({ id }) => id)).size, 2);
+  assert.equal(currentTask(mounts, task.notePath), undefined);
+  assert.equal(currentTask(mounts, notePath), undefined);
+});
+
+test("011 чужой ID в именном архивном файле блокирует строку и команды после обновления", async (t) => {
+  const { task, mounts, controls, vault, emitModify, trashed } = await openCompletedSafetyCase(t);
+  const { foreignMarkdown, projectArchive } = completionSafetyCases;
+  await vault.createFolder(projectArchive);
+  const file = vault.getFileByPath(task.notePath);
+  controls.taskMarkdown = foreignMarkdown;
+  await emitModify(file);
+  const state = currentProps(mounts);
+  const row = currentRows(mounts).find(({ line }) => line === task.line);
+  const foreign = { ...task, id: completionSafetyCases.foreignId };
+  assert.equal((await state.onArchiveTask({ task: foreign })).ok, false);
+  assert.equal((await state.onRenameTask({ task: foreign, title: renameTaskCase.newTitle, sourceMarkdown: controls.markdown })).ok, false);
+  assert.equal((await state.onTransferTask({ task: foreign, projectPath: transferTaskCase.projectPath })).ok, false);
+  assert.equal(row.id, undefined);
+  assert.equal(row.notePath, undefined);
+  assert.equal(await vault.read(vault.getFileByPath(task.notePath)), foreignMarkdown);
+  assert.deepEqual(trashed, []);
+});
+
+test("011 очистка защищает вложенную выполненную строку и активную Markdown-ссылку", async (t) => {
+  for (const row of completionSafetyCases.currentRowVariants) {
+    const { task, mounts, controls, vault, emitModify, trashed } = await openCompletedSafetyCase(t);
+    const source = controls.markdown;
+    assert.equal((await currentProps(mounts).onMoveToHistory(task)).moved, 1);
+    controls.markdown = source.replace(completionSafetyCases.completedRow, row(task));
+    assert.notEqual(controls.markdown, source);
+    await emitModify();
+    assert.equal((await currentProps(mounts).onCleanCompleted()).moved, 0);
+    assert.ok(vault.getFileByPath(task.notePath));
+    assert.deepEqual(trashed, []);
+  }
+});
+
+test("011 очистка учитывает конфликт ID со старой архивной заметкой", async (t) => {
+  const { task, mounts, vault, emitModify, trashed } = await openCompletedSafetyCase(t);
+  assert.equal((await currentProps(mounts).onMoveToHistory(task)).moved, 1);
+  const { legacySibling, withLegacySibling } = completionSafetyCases;
+  const legacy = await vault.create(legacySibling, taskNoteMarkdown);
+  const history = vault.getFileByPath(historyFile);
+  await vault.process(history, withLegacySibling);
+  await emitModify(history);
+  assert.equal((await currentProps(mounts).onCleanCompleted()).moved, 0);
+  assert.ok(vault.getFileByPath(task.notePath));
+  assert.equal(vault.getFileByPath(legacySibling), legacy);
+  assert.deepEqual(trashed, []);
+});
+
+test("011 возврат завершённой задачи убирает прежний псевдоним и показывает действительное имя", async (t) => {
+  const [, { unchecked }] = completionArchiveRoundTrip;
+  for (const isExplicit of [false, true]) {
+    const markdown = isExplicit ? unchecked : unchecked.replace(completionSafetyCases.completedWikiWithoutAlias, "");
+    const { task, mounts, controls } = await openCompletedSafetyCase(t, markdown);
+    await currentProps(mounts).onSetCompleted(task, false);
+    const active = currentTask(mounts, renameTaskCase.oldPath);
+    const { ok } = await currentProps(mounts).onRenameTask({
+      task: active, title: renameTaskCase.newTitle, sourceMarkdown: controls.markdown,
+    });
+    assert.equal(ok, true);
+    const { title } = currentTask(mounts, renameTaskCase.newPath);
+    assert.equal(title, renameTaskCase.newTitle);
+  }
+});
+
+test("012 история сохраняет фактическое имя после очистки при вручную добавленном псевдониме", async (t) => {
+  const { task, mounts, controls, vault, emitModify } = await openCompletedSafetyCase(t);
+  const { editedAlias } = completionSafetyCases;
+  controls.markdown = controls.markdown.replace(`[[${task.notePath}]]`, `[[${task.notePath}|${editedAlias}]]`);
+  await emitModify();
+  const latest = currentTask(mounts, task.notePath);
+  assert.equal((await currentProps(mounts).onMoveToHistory(latest)).moved, 1);
+  assert.equal((await currentProps(mounts).onCleanCompleted()).moved, 1);
+  const saved = await vault.read(vault.getFileByPath(historyFile));
+  assert.ok(saved.includes(historyTaskLine(task.notePath, task.id)));
+  assert.ok(!saved.includes(editedAlias));
+  const [record] = historyRows(mounts);
+  assert.equal(record.title, task.title);
+  assert.equal(record.notePath, undefined);
+});
+
+async function openHistoryWithLink(t, link) {
+  const fixture = await openCompletedSafetyCase(t);
+  const { task, mounts, vault, emitModify } = fixture;
+  assert.equal((await currentProps(mounts).onMoveToHistory(task)).moved, 1);
+  const history = vault.getFileByPath(historyFile);
+  const file = vault.getFileByPath(task.notePath);
+  await vault.process(history, (text) => text.replace(task.notePath, link));
+  await emitModify(history);
+  const row = () => historyRows(mounts)[0];
+  assert.equal(row().notePath, task.notePath);
+  return { ...fixture, file, history, row };
+}
+
+test("012 полный исторический путь без расширения блокирует чужой ID", async (t) => {
+  const { historyLink, foreignMarkdown } = completionSafetyCases;
+  const { task, controls, file, emitModify, row } = await openHistoryWithLink(t, historyLink);
+  controls.taskMarkdown = foreignMarkdown;
+  await emitModify(file);
+  assert.equal(row().notePath, undefined);
+  assert.equal(row().id, task.id);
+});
+
+test("012 старая короткая ссылка блокирует подмену, а _archive остаётся доступен для чтения", async (t) => {
+  const { historyShortLink, legacyHistoryPath, foreignMarkdown } = completionSafetyCases;
+  const { day, after } = historyTransferCase;
+  for (const taskNotePath of [completionArchiveCase.legacyCompletedPath, legacyHistoryPath]) {
+    const historyMarkdown = legacyRecordedTask(day, historyShortLink, renameTaskCase.oldTitle);
+    const { controls, props, note, emitIndexed, emitModify } = await openHistoryFixture(t, {
+      taskNotePath, markdown: after, historyMarkdown,
+    });
+    const row = () => props().state.document.historyGroups[0].tasks[0];
+    await emitIndexed(historyShortLink, note);
+    assert.equal(row().notePath, taskNotePath);
+    assert.equal(row().id, historyShortLink);
+    assert.equal((await props().onCleanCompleted()).moved, 0);
+    controls.taskMarkdown = foreignMarkdown;
+    await emitModify(note);
+    assert.equal(row().notePath, undefined);
+    assert.equal(row().title, renameTaskCase.oldTitle);
+    assert.equal(row().id, historyShortLink);
+  }
+});
+
+test("011 очистка подтверждает полные вики-пути без расширения и сохраняет запись", async (t) => {
+  const { historyLink, historyProjectLink } = completionSafetyCases;
+  const { task, mounts, vault, history, emitModify, row, trashed } = await openHistoryWithLink(t, historyLink);
+  await vault.process(history, (text) => text.replace(projectLinkCase.note.notePath, historyProjectLink));
+  await emitModify(history);
+  const saved = await vault.read(history);
+  assert.equal((await currentProps(mounts).onCleanCompleted()).moved, 1);
+  assert.deepEqual(trashed.map(({ path }) => path), [task.notePath]);
+  assert.equal(await vault.read(history), saved);
+  assert.equal(row().notePath, undefined);
+  assert.equal(row().id, task.id);
+  assert.equal(row().title, task.title);
+});
+
+test("011 повтор удаления не убирает строку с изменённым псевдонимом", async (t) => {
+  const [{ markdown }] = archiveTaskCases;
+  const { mounts, controls, emitModify, trashed } = await openTasksFixture(t, markdown);
+  const task = currentTask(mounts, renameTaskCase.oldPath);
+  controls.beforeProcess = () => appendExternalListEdit(controls);
+  const { pending } = await currentProps(mounts).onArchiveTask({ task });
+  assert.ok(pending);
+  controls.beforeProcess = undefined;
+  controls.markdown = controls.markdown.replace(completionSafetyCases.completedWikiWithoutAlias, completionSafetyCases.aliasSuffix);
+  const changed = controls.markdown;
+  await emitModify();
+  assert.equal((await currentProps(mounts).onArchiveTask({ task, pending })).ok, false);
+  assert.equal(controls.markdown, changed);
+  assert.equal(trashed.length, 1);
+});
+
+test("011 повтор переноса не дублирует прежнюю ссылку после внешней смены проекта", async (t) => {
+  const { task, mounts, controls, vault, activeLeaf, emitModify } = await openCompletedSafetyCase(t);
+  controls.beforeProcess = () => { throw new Error(historyTransferCase.beforeFailure); };
+  const { moved, failures } = await currentProps(mounts).onMoveToHistory(task);
+  assert.equal(moved, 0);
+  assert.equal(failures.length, 1);
+  const history = vault.getFileByPath(historyFile);
+  const saved = await vault.read(history);
+  controls.beforeProcess = undefined;
+  controls.updateLinksAfterRename = false;
+  const { projectArchive, projectCompletedFolder, movedCompletedPath } = completionSafetyCases;
+  await vault.createFolder(projectArchive);
+  await vault.createFolder(projectCompletedFolder);
+  await activeLeaf.app.fileManager.renameFile(vault.getFileByPath(task.notePath), movedCompletedPath);
+  controls.markdown = moveCompletedRowToBlog(controls.markdown, task.notePath);
+  await emitModify();
+  const retry = await currentProps(mounts).onMoveToHistory(currentTask(mounts, movedCompletedPath));
+  assert.equal(retry.moved, 0);
+  assert.equal(retry.failures.length, 1);
+  assert.equal(await vault.read(history), saved);
+  assert.ok(currentTask(mounts, movedCompletedPath));
+});
+
+test("011 частичный перенос прежней заметки сообщает фактический путь в архиве", async (t) => {
+  const { mounts, controls, activeLeaf, trashed } = await openTasksFixture(t, historyTransferCase.working);
+  const { vault } = activeLeaf.app;
+  controls.taskMarkdown = historyTransferCase.taskBody;
+  controls.updateLinksAfterRename = false;
+  controls.beforeProcess = async () => {
+    controls.beforeProcess = undefined;
+    await vault.create(renameTaskCase.oldPath, differentTaskNoteMarkdown);
+    throw new Error(historyTransferCase.beforeFailure);
+  };
+  const { moved, failures } = await currentProps(mounts).onMoveToHistory(currentTask(mounts, renameTaskCase.oldPath));
+  assert.equal(moved, 0);
+  assert.equal(failures.length, 1);
+  assert.match(failures[0].message, completionSafetyCases.legacyMoveMessage);
+  assert.doesNotMatch(failures[0].message, completionSafetyCases.systemTrashMessage);
+  assert.ok(vault.getFileByPath(completionArchiveCase.completedPath));
+  assert.equal(await vault.read(vault.getFileByPath(renameTaskCase.oldPath)), differentTaskNoteMarkdown);
+  assert.deepEqual(trashed, []);
+});
+
+test("011 помещает обычную выполненную заметку под исходным именем", async (t) => {
+  const { unchecked, originalPath } = completionArchiveRoundTrip[0];
+  const { mounts, note, controls, activeLeaf } = await openTasksFixture(t, unchecked, { taskNotePath: originalPath });
+  controls.taskMarkdown = completionArchiveCase.body;
+  await completeFirstTask(mounts);
+  assert.equal(note.path, completionArchiveCase.completedPath);
+  const task = currentTask(mounts);
+  assert.equal(task.title, completionArchiveCase.completedTitle);
+  await currentProps(mounts).onSetCompleted(task, false);
+  assert.equal(note.path, originalPath);
+  assert.equal(await activeLeaf.app.vault.read(note), completionArchiveCase.body);
+});
+
+test("011 отказ системной корзины сохраняет исходную задачу, подтверждение удаляет только её", async (t) => {
+  const [{ markdown, after }] = archiveTaskCases;
+  const { controls, mounts, note, trashed, activeLeaf } = await openTasksFixture(t, markdown);
+  const task = currentTask(mounts, note.path);
+  controls.systemTrashAvailable = false;
+  assert.equal((await currentProps(mounts).onArchiveTask({ task })).ok, false);
+  assert.equal(controls.markdown, markdown);
+  assert.equal(trashed.length, 0);
+  controls.systemTrashAvailable = true;
+  assert.equal((await currentProps(mounts).onArchiveTask({ task })).ok, true);
+  assert.equal(controls.markdown, after);
+  assert.deepEqual(trashed.map(({ path }) => path), [renameTaskCase.oldPath]);
+  assert.equal(activeLeaf.app.vault.getFileByPath(historyFile), null);
+});
+
+test("011 длинное имя в корзине сохраняет расширение и целые эмодзи, отказ восстанавливает исходное имя", async (t) => {
+  const [{ markdown, after }] = archiveTaskCases;
+  for (const { stem, expected, base } of longTrashNameCases) {
+    const path = renameTaskCase.oldPath.replace(renameTaskCase.oldTitle, stem);
+    const source = markdown.replace(renameTaskCase.oldLink, path);
+    const { activeLeaf, mounts, controls, trashed } = await openTasksFixture(t, source, { taskNotePath: path });
+    controls.windowsTrashBasePath = base;
+    const { vault } = activeLeaf.app;
+    const task = () => currentTask(mounts, path);
+    const calls = [];
+    const nativeTrash = vault.adapter.trashSystem.bind(vault.adapter);
+    vault.adapter.trashSystem = (staged) => {
+      calls.push(staged);
+      return nativeTrash(staged);
+    };
+
+    controls.taskMarkdown = completionArchiveCase.body;
+    controls.systemTrashAvailable = false;
+    assert.equal((await currentProps(mounts).onArchiveTask({ task: task() })).ok, false);
+    assert.equal(await vault.read(vault.getFileByPath(path)), completionArchiveCase.body);
+    assert.equal(controls.markdown, source);
+    assert.equal(trashed.length, 0);
+    assert.equal(await vault.adapter.exists(calls[0], false), false);
+
+    controls.systemTrashAvailable = true;
+    assert.equal((await currentProps(mounts).onArchiveTask({ task: task() })).ok, true);
+    assert.equal(controls.markdown, after);
+    assert.deepEqual(trashed.map((item) => item.path), [path]);
+    assert.equal(calls.length, 2);
+    assert.notEqual(calls[0], calls[1]);
+    for (const staged of calls) {
+      const readable = staged.replace(stagedPrefix, "");
+      assert.equal(readable, expected);
+      if (base) assert.ok(`${base}/${staged}`.length <= maxWindowsPath);
+      else assert.ok(Buffer.byteLength(staged) <= maxNameBytes);
+    }
+  }
+});
+
+test("011 очередь корзины не удаляет подмену по прежнему пути задачи", async (t) => {
+  const [{ markdown }] = archiveTaskCases;
+  const { activeLeaf, mounts, note, trashed, controls } = await openTasksFixture(t, markdown);
+  const { vault, fileManager } = activeLeaf.app;
+  const task = currentTask(mounts, note.path);
+  const originalTrash = vault.adapter.trashSystem.bind(vault.adapter);
+  vault.adapter.trashSystem = async (path) => {
+    if (path === task.notePath) {
+      await fileManager.renameFile(note, renameTaskCase.newPath);
+      await vault.create(path, differentTaskNoteMarkdown);
+    } else {
+      await vault.create(task.notePath, differentTaskNoteMarkdown);
+    }
+    return originalTrash(path);
+  };
+  await currentProps(mounts).onArchiveTask({ task });
+  const replacement = vault.getFileByPath(task.notePath);
+  assert.ok(replacement, "подмена сохранена по исходному пути");
+  assert.equal(await vault.read(replacement), differentTaskNoteMarkdown);
+  assert.equal(controls.markdown, markdown);
+  assert.ok(trashed.every(({file}) => file === note));
+});
+
+test("011 после сбоя индекса корзины фактическое удаление ещё можно завершить", async (t) => {
+  const [{ markdown, after }] = archiveTaskCases;
+  const { activeLeaf, mounts, note, trashed, controls } = await openTasksFixture(t, markdown);
+  const { vault } = activeLeaf.app;
+  const task = currentTask(mounts, note.path);
+  const originalTrash = vault.adapter.trashSystem.bind(vault.adapter);
+  vault.adapter.trashSystem = async (path) => {
+    await originalTrash(path);
+    throw new Error(completionArchiveCase.writeFailure);
+  };
+  const result = await currentProps(mounts).onArchiveTask({ task });
+  if (!result.ok) {
+    assert.ok(result.pending);
+    assert.equal((await currentProps(mounts).onArchiveTask({ task, pending: result.pending })).ok, true);
+  }
+  assert.equal(controls.markdown, after);
+  assert.equal(trashed.length, 1);
+});
+
+test("011 системная корзина принимает заметку с UTF-8 BOM", async (t) => {
+  const [{ markdown, after }] = archiveTaskCases;
+  const { activeLeaf, mounts, note, trashed, controls } = await openTasksFixture(t, markdown);
+  const { vault } = activeLeaf.app;
+  const task = currentTask(mounts, note.path);
+  const rawRead = vault.adapter.read.bind(vault.adapter);
+  vault.adapter.read = async (path) => {
+    if (path === task.notePath) return withBom(await vault.read(note));
+    const text = await rawRead(path);
+    return text.startsWith(taskNoteMarkdown) ? withBom(text) : text;
+  };
+  assert.equal((await currentProps(mounts).onArchiveTask({ task })).ok, true);
+  assert.equal(controls.markdown, after);
+  assert.deepEqual(trashed.map(({file}) => file), [note]);
+});
+
+test("011 подготовка корзины восстанавливает подмену, успевшую занять исходный путь", async (t) => {
+  const [{ markdown }] = archiveTaskCases;
+  const { activeLeaf, mounts, note, trashed, controls } = await openTasksFixture(t, markdown);
+  controls.updateLinksAfterRename = false;
+  const { vault, fileManager } = activeLeaf.app;
+  const task = currentTask(mounts, note.path);
+  const originalRename = vault.adapter.rename.bind(vault.adapter);
+  vault.adapter.rename = async (path, destination) => {
+    if (path === task.notePath) {
+      await fileManager.renameFile(note, renameTaskCase.newPath);
+      await vault.create(path, differentTaskNoteMarkdown);
+    }
+    return originalRename(path, destination);
+  };
+  assert.equal((await currentProps(mounts).onArchiveTask({ task })).ok, false);
+  assert.equal(vault.getFileByPath(renameTaskCase.newPath), note);
+  assert.equal(await vault.read(vault.getFileByPath(task.notePath)), differentTaskNoteMarkdown);
+  assert.equal(controls.markdown, markdown);
+  assert.deepEqual(trashed, []);
+});
+
+test("011 отказ корзины не позволяет откату перезаписать позднюю подмену", async (t) => {
+  const [{ markdown }] = archiveTaskCases;
+  const { activeLeaf, mounts, note, trashed, controls } = await openTasksFixture(t, markdown);
+  const { vault } = activeLeaf.app;
+  const task = currentTask(mounts, note.path);
+  controls.systemTrashAvailable = false;
+  const originalRename = vault.adapter.rename.bind(vault.adapter);
+  const originalCopy = vault.adapter.copy.bind(vault.adapter);
+  vault.adapter.rename = async (path, target) => {
+    if (target === task.notePath) {
+      const file = await vault.create(target, differentTaskNoteMarkdown);
+      //TODO: Нативное переименование перезаписывает назначение при гонке после проверки.
+      await vault.process(file, () => taskNoteMarkdown);
+      return;
+    }
+    return originalRename(path, target);
+  };
+  vault.adapter.copy = async (path, target) => {
+    await vault.create(target, differentTaskNoteMarkdown);
+    return originalCopy(path, target);
+  };
+  const result = await currentProps(mounts).onArchiveTask({ task });
+  assert.equal(result.ok, false);
+  assert.equal(await vault.read(vault.getFileByPath(task.notePath)), differentTaskNoteMarkdown);
+  const staged = result.message.match(stagedPath)?.[1];
+  assert.ok(staged);
+  assert.equal(await vault.adapter.read(staged), taskNoteMarkdown);
+  assert.equal(controls.markdown, markdown);
+  assert.deepEqual(trashed, []);
+});
+
+test("011 переименование выполненной задачи меняет название и сохраняет обратимость", async (t) => {
+  const [, { unchecked }] = completionArchiveRoundTrip;
+  const { activeLeaf, mounts, note, controls } = await openTasksFixture(t, unchecked);
+  controls.updateLinksAfterRename = true;
+  const task = () => currentTask(mounts);
+  await completeFirstTask(mounts);
+  const { newTitle } = renameTaskCase;
+  assert.equal((await currentProps(mounts).onRenameTask({ task: task(), title: newTitle, sourceMarkdown: controls.markdown })).ok, true);
+  assert.equal(note.path, completionArchiveCase.renamedCompletedPath);
+  assert.equal(task().title, completionArchiveCase.renamedCompletedTitle);
+  await currentProps(mounts).onSetCompleted(task(), false);
+  assert.equal(note.path, renameTaskCase.newPath);
+  assert.equal(task().title, newTitle);
+  assert.equal(await activeLeaf.app.vault.read(note), taskNoteMarkdown);
+});
+
+test("011 завершённая задача переносится в архив другого проекта и возвращается в его очередь", async (t) => {
+  const [{ markdown }] = transferTaskCases;
+  const { activeLeaf, mounts, note } = await openTasksFixture(t, markdown);
+  const { vault } = activeLeaf.app;
+  const task = () => currentRows(mounts).find(({ id }) => id === currentTasksExpected.taskId);
+  await vault.createFolder(completionSafetyCases.projectArchive);
+  await currentProps(mounts).onSetCompleted(task(), true);
+  const { projectPath, taskPath } = transferTaskCase;
+  const result = await currentProps(mounts).onTransferTask({ task: task(), projectPath });
+  assert.equal(result.ok, true);
+  assert.equal(note.path, completionSafetyCases.movedCompletedPath);
+  assert.equal(task().completed, true);
+  await currentProps(mounts).onSetCompleted(task(), false);
+  assert.equal(note.path, taskPath);
+  assert.equal(await vault.read(note), taskNoteMarkdown);
+});
+
+test("011 свободное исходное имя с двойным расширением восстанавливается после выполнения", async (t) => {
+  const [, { unchecked, originalPath }] = completionArchiveRoundTrip;
+  const { doubleExtensionPath: path } = completionArchiveCase;
+  const { mounts, note } = await openTasksFixture(t, unchecked.replace(originalPath, path), { taskNotePath: path });
+  await completeFirstTask(mounts);
+  const { onSetCompleted } = currentProps(mounts);
+  assert.equal(note.path, completionArchiveCase.doubleExtensionCompletedPath);
+  await onSetCompleted(currentTask(mounts), false);
+  assert.equal(note.path, path);
+});
+
+test("011 история и статистика сохраняют две одноимённые задачи после очистки", async (t) => {
+  const { originalPath, unchecked } = completionArchiveRoundTrip[0];
+  const { mounts, controls, activeLeaf, emitModify, trashed } = await openTasksFixture(t, unchecked, { taskNotePath: originalPath });
+  const { app: { vault } } = activeLeaf;
+  controls.taskMarkdown = completionArchiveCase.body;
+  await completeFirstTask(mounts);
+  const first = currentTask(mounts);
+  assert.equal((await currentProps(mounts).onMoveToHistory(first)).moved, 1);
+  await vault.create(originalPath, differentTaskNoteMarkdown);
+  controls.markdown = unchecked;
+  await emitModify();
+  await completeFirstTask(mounts);
+  const second = currentTask(mounts);
+  assert.equal((await currentProps(mounts).onMoveToHistory()).moved, 1);
+  const historical = () => historyRows(mounts);
+  assert.deepEqual(Array.from(historical(), ({ title }) => title), [first.title, second.title]);
+  const history = vault.getFileByPath(historyFile);
+  const saved = await vault.read(history);
+  const period = { start: first.completedAt, end: first.completedAt };
+  await currentProps(mounts).onChangePeriod(period);
+  await currentProps(mounts).onOpenStatistics();
+  const renderedCharts = () => charts(mounts.at(-1).markup);
+  const before = renderedCharts();
+  assert.ok(before?.includes(fullBar));
+  await activeLeaf.goBack();
+  const unrelated = await vault.create(unrelatedPath, taskNoteMarkdown);
+  controls.systemTrashAvailable = false;
+  assert.equal((await currentProps(mounts).onCleanCompleted()).moved, 0);
+  assert.ok(vault.getFileByPath(first.notePath));
+  assert.equal(await vault.read(history), saved);
+  controls.systemTrashAvailable = true;
+  assert.equal((await currentProps(mounts).onCleanCompleted()).moved, 2);
+  assert.deepEqual(trashed.map(({ path }) => path), [first.notePath, second.notePath]);
+  assert.equal(await vault.read(history), saved);
+  assert.equal((await currentProps(mounts).onCleanCompleted()).moved, 0);
+  assert.equal(vault.getFileByPath(unrelated.path), unrelated);
+  assert.ok(historical().every(({notePath, completedAt}) => !notePath && completedAt === first.completedAt));
+  assert.deepEqual(Array.from(historical(), ({ id }) => id), [first.id, second.id]);
+  const replacement = await vault.create(first.notePath, differentTaskNoteMarkdown);
+  await emitModify(history);
+  assert.equal(historical()[0].notePath, undefined);
+  assert.equal((await currentProps(mounts).onCleanCompleted()).moved, 0);
+  assert.equal(vault.getFileByPath(first.notePath), replacement);
+  await currentProps(mounts).onOpenHistory();
+  await currentProps(mounts).onChangeHistoryPeriod(period);
+  const historyView = historyScreen(mounts.at(-1).markup);
+  assert.equal(historyView.match(taskRows)?.length, 2);
+  assert.doesNotMatch(historyView, draftLink);
+  await activeLeaf.goBack();
+  await currentProps(mounts).onOpenStatistics();
+  assert.match(mounts.at(-1).markup, twoCompleted);
+  assert.equal(renderedCharts(), before);
+});
+
+test("011 очистка пропускает скрытую выполненную задачу и останавливается при правке истории", async (t) => {
+  const { originalPath, unchecked } = completionArchiveRoundTrip[0];
+  const { mounts, controls, activeLeaf, emitModify, trashed } = await openTasksFixture(t, unchecked, { taskNotePath: originalPath });
+  const { app: { vault } } = activeLeaf;
+  controls.taskMarkdown = completionArchiveCase.body;
+  await completeFirstTask(mounts);
+  const task = currentTask(mounts);
+  const current = controls.markdown;
+  const history = await vault.create(historyFile, recordedTask(task));
+  await currentProps(mounts).preferences.setCompletedVisible(false);
+  await emitModify(history);
+  assert.equal((await currentProps(mounts).onCleanCompleted()).moved, 0);
+  assert.equal(controls.markdown, current);
+  assert.deepEqual(trashed, []);
+
+  assert.equal((await currentProps(mounts).onMoveToHistory()).moved, 1);
+  let sourceReads = 0;
+  controls.beforeReadSource = async () => {
+    if (++sourceReads === 1) await vault.process(history, (markdown) => `${markdown}${externalListEdit}`);
+  };
+  const result = await currentProps(mounts).onCleanCompleted();
+  assert.equal(result.moved, 0);
+  assert.equal(result.failures.length, 1);
+  assert.ok(vault.getFileByPath(task.notePath));
+  assert.deepEqual(trashed, []);
+});
+
+test("011 очистка отправляет проверенный файл в корзину и сохраняет позднюю подмену", async (t) => {
+  const { unchecked, originalPath } = completionArchiveRoundTrip[0];
+  const { activeLeaf, mounts, controls, note, trashed } = await openTasksFixture(t, unchecked, { taskNotePath: originalPath });
+  const { vault } = activeLeaf.app;
+  controls.taskMarkdown = completionArchiveCase.body;
+  await completeFirstTask(mounts);
+  const task = currentTask(mounts);
+  assert.equal((await currentProps(mounts).onMoveToHistory(task)).moved, 1);
+  const history = vault.getFileByPath(historyFile);
+  const saved = await vault.read(history);
+  const originalTrash = vault.adapter.trashSystem.bind(vault.adapter);
+  vault.adapter.trashSystem = async (path) => {
+    if (path === task.notePath) {
+      await activeLeaf.app.fileManager.renameFile(note, renameTaskCase.newPath);
+    }
+    await vault.create(task.notePath, differentTaskNoteMarkdown);
+    return originalTrash(path);
+  };
+  assert.equal((await currentProps(mounts).onCleanCompleted()).moved, 1);
+  assert.deepEqual(trashed.map(({file}) => file), [note]);
+  assert.equal(await vault.read(vault.getFileByPath(task.notePath)), differentTaskNoteMarkdown);
+  assert.equal(await vault.read(history), saved);
+});
+
+test("011 очистка сохраняет файл при исчезновении истории на последнем чтении", async (t) => {
+  for (const isIndexDelayed of [false, true]) {
+    const { unchecked, originalPath } = completionArchiveRoundTrip[0];
+    const { activeLeaf, mounts, controls, trashed } = await openTasksFixture(t, unchecked, { taskNotePath: originalPath });
+    const { vault } = activeLeaf.app;
+    controls.taskMarkdown = completionArchiveCase.body;
+    await completeFirstTask(mounts);
+    const task = currentTask(mounts);
+    assert.equal((await currentProps(mounts).onMoveToHistory(task)).moved, 1);
+    const history = vault.getFileByPath(historyFile);
+    const rawRead = vault.adapter.read.bind(vault.adapter);
+    const { taskBody } = completionArchiveCase;
+    let taskReads = 0;
+    vault.adapter.read = async (path) => {
+      const markdown = await rawRead(path);
+      if (markdown.includes(taskBody) && ++taskReads === 2) {
+        const indexedStat = { ...history.stat };
+        await vault.process(history, () => "");
+        if (isIndexDelayed) Object.assign(history.stat, indexedStat);
+      }
+      return markdown;
+    };
+    const { moved, failures } = await currentProps(mounts).onCleanCompleted();
+    assert.equal(moved, 0, `задержка индекса: ${isIndexDelayed}`);
+    assert.equal(failures.length, 1);
+    assert.equal(await vault.read(history), "");
+    assert.ok(vault.getFileByPath(task.notePath));
+    assert.deepEqual(trashed, []);
+  }
+});
+
+test("удаление отправляет в корзину только выбранную задачу из обоих списков", async (t) => {
   const { oldPath, body } = renameTaskCase;
   for (const { markdown, after, today, completed } of archiveTaskCases) {
-    const { controls, mounts, note, renames, writes } = await openTasksFixture(t, markdown);
+    const { activeLeaf, controls, mounts, renames, trashed, writes } = await openTasksFixture(t, markdown);
     controls.taskMarkdown = body;
     controls.updateLinksAfterRename = today;
     const { onArchiveTask, state: { document: { groups } } } = mounts.at(-1).element.props;
     const task = groups.flatMap(({ tasks }) => tasks).find(({ notePath }) => notePath === oldPath);
     assert.equal(task.completed, completed);
     assert.equal((await onArchiveTask({ task })).ok, true);
-    assert.equal(note.path, taskPath);
-    assert.equal(controls.taskMarkdown, body);
-    assert.deepEqual(renames, [taskPath]);
+    assert.equal(activeLeaf.app.vault.getFileByPath(oldPath), null);
+    assert.deepEqual(trashed.map(({path, markdown}) => ({path, markdown})), [{path: oldPath, markdown: body}]);
+    assert.deepEqual(renames, []);
     assert.deepEqual(writes, [after]);
     assert.equal(controls.markdown, after);
   }
 });
 
-test("архивирование защищает назначение и повторяет запись списка после внешней правки", async (t) => {
-  const { taskPath, occupied, missing, partial } = archiveTaskCase;
+test("удаление повторяет только запись списка и сохраняет файл, созданный по прежнему пути", async (t) => {
   const { oldPath } = renameTaskCase;
   const [{ markdown, after }] = archiveTaskCases;
-  const { controls, mounts, note, renames } = await openTasksFixture(t, markdown);
+  const { activeLeaf, controls, mounts, createdNotes, emitModify, trashed } = await openTasksFixture(t, markdown);
+  const { app: { vault } } = activeLeaf;
   const current = () => mounts.at(-1).element.props;
   const task = current().state.document.groups.flatMap(({ tasks }) => tasks).find(({ notePath }) => notePath === oldPath);
   const archive = (pending) => current().onArchiveTask({ task, pending });
-  controls.archiveAvailable = false;
-  assert.match((await archive()).message, missing);
-  controls.archiveAvailable = true;
-  controls.unindexedPaths = [taskPath];
-  assert.match((await archive()).message, occupied);
-  assert.equal(note.path, oldPath);
-  assert.deepEqual(renames, []);
-  controls.unindexedPaths = [];
-  controls.updateLinksAfterRename = false;
   controls.beforeProcess = () => appendExternalListEdit(controls);
   const interrupted = await archive();
-  assert.match(interrupted.message, partial);
-  assert.ok(interrupted.message.includes(taskPath));
-  assert.equal(note.path, taskPath);
+  assert.match(interrupted.message, systemTrashCase.alreadyTrashed);
+  assert.ok(interrupted.message.includes(oldPath));
+  assert.equal(vault.getFileByPath(oldPath), null);
   assert.equal(controls.markdown, `${markdown}${externalListEdit}`);
   controls.beforeProcess = undefined;
+  const replacement = await vault.create(oldPath, differentTaskNoteMarkdown);
+  await emitModify();
+  assert.equal((await archive(interrupted.pending)).ok, false);
+  assert.equal(vault.getFileByPath(oldPath), replacement);
+  createdNotes.delete(oldPath);
+  await emitModify();
   assert.equal((await archive(interrupted.pending)).ok, true);
   assert.equal((await archive(interrupted.pending)).ok, true);
   assert.equal(controls.markdown, `${after}${externalListEdit}`);
-  assert.deepEqual(renames, [taskPath]);
+  assert.deepEqual(trashed.map(({path}) => path), [oldPath]);
 });
 
-test("архивирование отказывает до переноса при неоднозначной строке в Сегодня", async (t) => {
+test("архивирование отказывает до переноса при неоднозначной строке в блоке «В работе»", async (t) => {
   const { oldPath } = renameTaskCase;
   const { controls, mounts, note, renames, writes } = await openTasksFixture(t, transferWithAmbiguousToday);
   const { onArchiveTask, state: { document: { groups } } } = mounts.at(-1).element.props;
@@ -112,7 +1062,7 @@ test("архивирование отказывает до переноса пр
 
 test("перенос в другой проект меняет папку и оставляет задачу в нужном списке", async (t) => {
   const { projectPath, taskPath } = transferTaskCase;
-  const { oldPath, oldTitle, body } = renameTaskCase;
+  const { oldPath, body } = renameTaskCase;
   for (const { markdown, today, completed, updateLinks } of transferTaskCases) {
     const { controls, mounts, note, renames } = await openTasksFixture(t, markdown);
     controls.taskMarkdown = body;
@@ -124,7 +1074,7 @@ test("перенос в другой проект меняет папку и о�
     assert.deepEqual(renames, [taskPath]);
     assert.equal(note.path, taskPath);
     assert.equal(controls.taskMarkdown, body);
-    assert.ok(controls.markdown.includes(`[[${taskPath}|${oldTitle}]]`));
+    assert.ok(controls.markdown.includes(`[[${taskPath}]]`));
     const { state: { document: { groups: updatedGroups } } } = mounts.at(-1).element.props;
     const owners = updatedGroups.filter(({ tasks }) => tasks.some(({ notePath }) => notePath === taskPath));
     assert.equal(owners.length, 1);
@@ -194,7 +1144,7 @@ test("перенос не переписывает короткую ссылку
   assert.deepEqual(renames, [taskPath]);
 });
 
-test("перенос из «Сегодня» отклоняет неоднозначную строку до записи", async (t) => {
+test("перенос из блока «В работе» отклоняет неоднозначную строку до записи", async (t) => {
   const { projectPath } = transferTaskCase;
   const { oldPath } = renameTaskCase;
   const { controls, mounts, note, renames, writes } = await openTasksFixture(t, transferWithAmbiguousToday);
@@ -258,7 +1208,7 @@ test("кнопка открывает, повторно активирует и 
   assert.equal(mounts.length, 3, "после ошибки можно открыть вкладку повторно");
 });
 
-test("макет показывает период, пустой блок «Сегодня» и доступные действия просмотра", async () => {
+test("макет показывает период, пустой блок «В работе» и доступные действия просмотра", async () => {
   const fixture = await createCurrentTasksFixture();
   const { mounts, ribbonClick } = fixture;
   const { period, emptyToday, todayPanel, projectPanel, disclosure, history } = tasksDesign;
@@ -296,7 +1246,7 @@ test("архивация галочкой сохраняет дату и воз�
     t.after(() => fixture.activeLeaf.view.onClose());
     await completeFirstTask(mounts);
 
-    assert.equal(note.path, archiveTaskCase.taskPath);
+    assert.equal(note.path, completionArchiveCase.completedPath);
     assert.equal(controls.markdown, checked);
     assert.ok(controls.taskMarkdown.includes(`completed_at: ${new Date().toLocaleDateString("sv-SE")}`));
     assert.ok(controls.taskMarkdown.includes(`completion_origin: ${originalFolder}\n`));
@@ -314,7 +1264,7 @@ test("архивация галочкой сохраняет дату и воз�
     assert.equal(note.path, originalPath);
     assert.equal(controls.taskMarkdown, completionArchiveCase.body);
     assert.deepEqual(writes, [checked, restored]);
-    assert.deepEqual(renames, [archiveTaskCase.taskPath, originalPath]);
+    assert.deepEqual(renames, [completionArchiveCase.completedPath, originalPath]);
   }
 });
 
@@ -335,7 +1285,9 @@ test("дата показывается под названием выполне
   assert.doesNotMatch(markup(), dateElement, "старая галочка без даты");
 
   controls.taskMarkdown = noteWithDate;
-  for (const checked of [legacyArchivedToday, standardCompletionArchive[1].checked]) {
+  for (const checked of [legacyArchivedToday, standardCompletionArchive[1].checked.replace(
+    completionArchiveCase.completedPath, archiveTaskCase.taskPath,
+  )]) {
     controls.markdown = checked;
     await emitModify(note);
     assert.match(markup(), caption);
@@ -367,9 +1319,9 @@ test("дата новой архивной ссылки перечитывает
   t.after(() => fixture.activeLeaf.view.onClose());
   const reading = Promise.withResolvers();
   const proceed = Promise.withResolvers();
-  controls.afterCachedTaskRead = (file) => {
+  controls.afterTaskSnapshot = (file) => {
     if (file !== note) return;
-    controls.afterCachedTaskRead = undefined;
+    controls.afterTaskSnapshot = undefined;
     reading.resolve();
     return proceed.promise;
   };
@@ -385,7 +1337,7 @@ test("дата новой архивной ссылки перечитывает
   assert.equal(groups[0].tasks[0].completedAt, expected);
 });
 
-test("галочка из «Сегодня» переносит отмеченную строку первой среди выполненных своего проекта", async (t) => {
+test("галочка из блока «В работе» переносит отмеченную строку первой среди выполненных своего проекта", async (t) => {
   const { controls, mounts, note, renames, writes } = await openTasksFixture(t, completeTodayCase.before);
   await completeFirstTask(mounts);
   assert.equal(controls.markdown, completeTodayCase.checked);
@@ -395,15 +1347,15 @@ test("галочка из «Сегодня» переносит отмеченн
   const [task] = owner.tasks;
   assert.equal(task.completed, true);
   assert.equal(task.completedAt, new Date().toLocaleDateString("sv-SE"));
-  assert.equal(note.path, archiveTaskCase.taskPath);
+  assert.equal(note.path, completionArchiveCase.completedPath);
   await onSetCompleted(task, false);
   assert.equal(note.path, renameTaskCase.oldPath);
   assert.equal(controls.taskMarkdown, taskNoteMarkdown);
   assert.deepEqual(writes, [completeTodayCase.checked, completeTodayCase.restored]);
-  assert.deepEqual(renames, [archiveTaskCase.taskPath, renameTaskCase.oldPath]);
+  assert.deepEqual(renames, [completionArchiveCase.completedPath, renameTaskCase.oldPath]);
 });
 
-test("галочка из «Сегодня» останавливается без однозначной карточки проекта", async (t) => {
+test("галочка из блока «В работе» останавливается без однозначной карточки проекта", async (t) => {
   for (const markdown of [completeTodayCase.noOwner, completeTodayCase.duplicateOwner]) {
     const { controls, mounts, notices, note, renames, writes } = await openTasksFixture(t, markdown);
     await completeFirstTask(mounts);
@@ -458,7 +1410,7 @@ test("архивация галочкой проверяет наличие па
   await completeFirstTask(mounts);
   assert.match(notices.at(-1), completionArchiveCase.missingArchive);
   controls.archiveAvailable = true;
-  controls.unindexedPaths = [archiveTaskCase.taskPath];
+  controls.unindexedPaths = [completionArchiveCase.completedPath, completionArchiveCase.occupiedCompletedPath];
   await completeFirstTask(mounts);
   assert.match(notices.at(-1), completionArchiveCase.occupied);
   assert.equal(controls.taskMarkdown, taskNoteMarkdown);
@@ -479,12 +1431,12 @@ test("повтор архивации завершает отметку посл
   };
   await completeFirstTask(mounts);
   assert.match(notices.at(-1), completionArchiveCase.partial);
-  assert.equal(note.path, archiveTaskCase.taskPath);
+  assert.equal(note.path, completionArchiveCase.completedPath);
   assert.deepEqual(writes, []);
 
   controls.beforeProcess = undefined;
   await completeFirstTask(mounts);
-  assert.deepEqual(renames, [archiveTaskCase.taskPath]);
+  assert.deepEqual(renames, [completionArchiveCase.completedPath]);
   assert.deepEqual(writes, [before.checked]);
   assert.ok(controls.taskMarkdown.endsWith(externalListEdit));
 });
@@ -537,7 +1489,7 @@ test("снятие отметки сохраняет архив при колл�
   controls.unindexedPaths = [renameTaskCase.oldPath];
   await reopen();
   assert.match(notices.at(-1), completionArchiveCase.occupied);
-  assert.equal(note.path, archiveTaskCase.taskPath);
+  assert.equal(note.path, completionArchiveCase.completedPath);
   assert.deepEqual(writes, [before.checked]);
 
   controls.unindexedPaths = [];
@@ -546,7 +1498,7 @@ test("снятие отметки сохраняет архив при колл�
   assert.match(notices.at(-1), completionArchiveCase.cleanupFailed);
   assert.equal(note.path, renameTaskCase.oldPath);
   assert.deepEqual(writes, [before.checked, before.restored]);
-  assert.deepEqual(renames, [archiveTaskCase.taskPath, renameTaskCase.oldPath]);
+  assert.deepEqual(renames, [completionArchiveCase.completedPath, renameTaskCase.oldPath]);
 });
 
 test("прежнюю галочку можно снять по текущему пути, архив требует известную исходную папку", async (t) => {
@@ -573,7 +1525,7 @@ test("снятие галочки проверяет исходную папку
   const [{ checked }] = standardCompletionArchive;
   const fixture = await createCurrentTasksFixture({ taskNotePath: archiveTaskCase.taskPath });
   const { controls, mounts, notices, note, renames, ribbonClick, writes } = fixture;
-  controls.markdown = checked;
+  controls.markdown = checked.replace(completionArchiveCase.completedPath, archiveTaskCase.taskPath);
   controls.taskMarkdown = completionOriginUpdate.original;
   await ribbonClick();
   t.after(() => fixture.activeLeaf.view.onClose());
@@ -606,17 +1558,17 @@ test("снятие прежней галочки работает у замет�
   assert.deepEqual(writes, [legacyRootCompletion.after]);
 });
 
-test("удаление отмеченной задачи убирает строку с уже архивированным файлом", async (t) => {
+test("удаление отмеченной задачи перемещает её файл в корзину и убирает строку", async (t) => {
   const [before] = standardCompletionArchive;
-  const { controls, mounts, renames, note } = await openTasksFixture(t, before.unchecked);
+  const { controls, mounts, renames, trashed } = await openTasksFixture(t, before.unchecked);
   await completeFirstTask(mounts);
   const { state: { document }, onArchiveTask } = mounts.at(-1).element.props;
   const [task] = document.groups.flatMap(({ tasks }) => tasks);
 
   assert.equal((await onArchiveTask({ task })).ok, true);
-  assert.equal(note.path, archiveTaskCase.taskPath);
-  assert.deepEqual(renames, [archiveTaskCase.taskPath]);
-  assert.ok(!controls.markdown.includes(archiveTaskCase.taskPath));
+  assert.deepEqual(renames, [completionArchiveCase.completedPath]);
+  assert.deepEqual(trashed.map(({path}) => path), [completionArchiveCase.completedPath]);
+  assert.ok(!controls.markdown.includes(completionArchiveCase.completedPath));
 });
 
 async function completeFirstTask(mounts) {
@@ -640,6 +1592,266 @@ async function openHistoryFixture(t, { isArchived = true, markdown, taskMarkdown
   await fixture.emitModify(history);
   return { ...fixture, vault, history, props: () => fixture.mounts.at(-1).element.props };
 }
+
+test("012 перенос с переиспользованным архивным путём записывает день нового ID и завершается повтором", async (t) => {
+  const { path, earlierHistory, body, row, bothHistories, earlierId, id, earlierDay, day } = reusedArchiveCase;
+  const { after } = historyTransferCase;
+  const before = `${after}${row}`;
+  const { controls, props, history, vault } = await openHistoryFixture(t, {
+    taskNotePath: path, taskMarkdown: body, markdown: before, historyMarkdown: earlierHistory,
+  });
+  controls.beforeProcess = () => { throw new Error(historyTransferCase.beforeFailure); };
+  assert.equal((await props().onMoveToHistory()).moved, 0);
+  assert.equal(controls.markdown, before);
+  assert.equal(await vault.read(history), bothHistories);
+  controls.beforeProcess = undefined;
+  const result = await props().onMoveToHistory();
+  assert.equal(result.moved, 1, JSON.stringify(result.failures));
+  assert.equal(controls.markdown, after);
+  assert.equal(await vault.read(history), bothHistories);
+  const records = props().state.document.historyGroups.flatMap(({ tasks }) => tasks);
+  assert.deepEqual(Array.from(records, ({ id, completedAt }) => [id, completedAt]), [[earlierId, earlierDay], [id, day]]);
+});
+
+test("012 очистка переиспользованного пути требует запись истории с текущим полным ID", async (t) => {
+  const { path, earlierHistory, body, bothHistories, earlierId, id, earlierDay, day } = reusedArchiveCase;
+  const { after, withPeriod, statistics } = historyTransferCase;
+  const { props, note, history, vault, emitModify, trashed, mounts } = await openHistoryFixture(t, {
+    taskNotePath: path, taskMarkdown: body, markdown: withPeriod(after, statistics.noPeriodProperties), historyMarkdown: earlierHistory,
+  });
+  assert.equal((await props().onCleanCompleted()).moved, 0);
+  assert.equal(vault.getFileByPath(path), note);
+  assert.deepEqual(trashed, []);
+  await vault.process(history, () => bothHistories);
+  await emitModify(history);
+  await props().onOpenStatistics();
+  const markup = () => mounts.at(-1).markup;
+  assert.match(markup(), historyCleanupCase.twoCompleted);
+  const charts = historyCleanupCase.charts(markup());
+  assert.ok(charts?.includes(historyCleanupCase.fullBar));
+  const result = await props().onCleanCompleted();
+  assert.equal(result.moved, 1, JSON.stringify(result.failures));
+  assert.deepEqual(trashed.map((entry) => [entry.path, entry.markdown]), [[path, body]]);
+  assert.equal(await vault.read(history), bothHistories);
+  const records = props().state.document.historyGroups.flatMap(({ tasks }) => tasks);
+  assert.deepEqual(Array.from(records, ({ id, completedAt, notePath }) => [id, completedAt, notePath]),
+    [[earlierId, earlierDay, undefined], [id, day, undefined]]);
+  assert.equal(historyCleanupCase.charts(markup()), charts);
+});
+
+test("012 журнал переносит прежнюю ссылку той же задачи и сохраняет запись другого ID по адресу назначения", async (t) => {
+  const { activePath, activeRow, path, body, bothHistoriesBeforeArchive, bothHistories } = reusedArchiveCase;
+  const { after } = historyTransferCase;
+  const { controls, props, history, note, vault } = await openHistoryFixture(t, {
+    taskNotePath: activePath, taskMarkdown: body, markdown: `${after}${activeRow}`, historyMarkdown: bothHistoriesBeforeArchive,
+  });
+  controls.updateLinksAfterRename = false;
+  const result = await props().onMoveToHistory();
+  assert.equal(result.moved, 1, JSON.stringify(result.failures));
+  assert.equal(note.path, path);
+  assert.equal(await vault.read(history), bothHistories);
+});
+
+test("012 перенос по обычному пути сохраняет прежнюю строку без маркера отдельно", async (t) => {
+  const { activePath, activeRow, path, body, earlierLegacyHistory, withLegacyHistory, legacyActiveHistory, withLegacyActiveHistory } = reusedArchiveCase;
+  const { after } = historyTransferCase;
+  for (const [historyMarkdown, expected] of [[earlierLegacyHistory, withLegacyHistory], [legacyActiveHistory, withLegacyActiveHistory]]) {
+    const { controls, props, history, note, vault } = await openHistoryFixture(t, {
+      taskNotePath: activePath, taskMarkdown: body, markdown: `${after}${activeRow}`, historyMarkdown,
+    });
+    controls.updateLinksAfterRename = false;
+    const result = await props().onMoveToHistory();
+    assert.equal(result.moved, 1, JSON.stringify(result.failures));
+    assert.equal(note.path, path);
+    assert.equal(await vault.read(history), expected);
+    assert.equal((await props().onCleanCompleted()).moved, 1);
+    assert.equal(await vault.read(history), expected);
+  }
+});
+
+test("012 очистка обычного архива защищает другую существующую заметку с тем же YAML ID", async (t) => {
+  const { path, body, anotherReusablePath, withLegacyDuplicate } = reusedArchiveCase;
+  const { props, note, vault, emitCreate, trashed } = await openHistoryFixture(t, {
+    taskNotePath: path, taskMarkdown: body, markdown: historyTransferCase.after, historyMarkdown: withLegacyDuplicate,
+  });
+  const another = await vault.create(anotherReusablePath, body);
+  await emitCreate(another);
+  assert.equal((await props().onCleanCompleted()).moved, 0);
+  assert.equal(vault.getFileByPath(path), note);
+  assert.equal(vault.getFileByPath(anotherReusablePath), another);
+  assert.deepEqual(trashed, []);
+});
+
+test("012 очистка оставляет доступную старую архивную заметку без ID", async (t) => {
+  const { path, earlierLegacyHistory } = reusedArchiveCase;
+  const { props, note, vault, trashed } = await openHistoryFixture(t, {
+    taskNotePath: path, taskMarkdown: historyTransferCase.noIdBody, markdown: historyTransferCase.after, historyMarkdown: earlierLegacyHistory,
+  });
+  const [record] = props().state.document.historyGroups.flatMap(({ tasks }) => tasks);
+  assert.equal(record.notePath, path);
+  assert.equal(record.id, undefined);
+  assert.equal((await props().onCleanCompleted()).moved, 0);
+  assert.equal(vault.getFileByPath(path), note);
+  assert.deepEqual(trashed, []);
+});
+
+test("012 прежний полный ID не заменяет исчезнувшую запись нового ID после записи ТЗ", async (t) => {
+  const { path, earlierHistory, bothHistories, body, row } = reusedArchiveCase;
+  const { after } = historyTransferCase;
+  const before = `${after}${row}`;
+  const { controls, props, history, vault } = await openHistoryFixture(t, {
+    taskNotePath: path, taskMarkdown: body, markdown: before, historyMarkdown: bothHistories,
+  });
+  let isHistoryChanged = false;
+  controls.afterSourceCallback = async () => {
+    controls.afterSourceCallback = undefined;
+    await vault.process(history, () => earlierHistory);
+    isHistoryChanged = true;
+  };
+  const result = await props().onMoveToHistory();
+  assert.equal(result.moved, 0);
+  assert.equal(result.failures.length, 1);
+  assert.equal(isHistoryChanged, true);
+  assert.equal(controls.markdown, before);
+  assert.equal(await vault.read(history), earlierHistory);
+  assert.equal((await props().onMoveToHistory()).moved, 1);
+  assert.equal(await vault.read(history), bothHistories);
+});
+
+test("012 очистка сохраняет полный ID, название и день новой архивной записи", async (t) => {
+  const { id, title, path, day, history: historyMarkdown, body } = markedHistoryCase;
+  const { props, vault, emitModify, trashed } = await openHistoryFixture(t, {
+    markdown: historyTransferCase.after, historyMarkdown,
+  });
+  const file = await vault.create(path, body);
+  await emitModify(file);
+  const result = await props().onCleanCompleted();
+  assert.equal(result.moved, 1, JSON.stringify(result.failures));
+  assert.deepEqual(trashed.map((entry) => entry.path), [path]);
+  const [record] = props().state.document.historyGroups.flatMap(({ tasks }) => tasks);
+  assert.equal(record.notePath, undefined);
+  assert.equal(record.id, id);
+  assert.equal(record.title, title);
+  assert.equal(record.completedAt, day);
+});
+
+test("012 очистка защищает полный ID в ТЗ при недоступном адресе и неразобранной строке", async (t) => {
+  const { path, history: historyMarkdown, body, staleCurrentRows, unrelatedCurrentRow } = markedHistoryCase;
+  const { after } = historyTransferCase;
+  const { controls, props, vault, note, emitModify, trashed } = await openHistoryFixture(t, {
+    taskNotePath: path, taskMarkdown: body, markdown: after, historyMarkdown,
+  });
+  for (const row of staleCurrentRows) {
+    controls.markdown = `${after}${row}`;
+    await emitModify();
+    assert.equal((await props().onCleanCompleted()).moved, 0);
+    assert.equal(vault.getFileByPath(path), note);
+    assert.deepEqual(trashed, []);
+  }
+  controls.markdown = `${after}${unrelatedCurrentRow}`;
+  await emitModify();
+  assert.equal((await props().onCleanCompleted()).moved, 1);
+  assert.deepEqual(trashed.map((entry) => entry.path), [path]);
+});
+
+test("012 перенос из активной папки берёт имя файла при устаревшем completion_name", async (t) => {
+  const { original, archived, staleNames, withStaleName } = historyActiveFilenameCase;
+  const { taskBody, historyWithRecordedId } = historyTransferCase;
+  for (const name of staleNames) {
+    const body = withStaleName(taskBody, name);
+    const { props, history, note, vault } = await openHistoryFixture(t, { isArchived: false, taskMarkdown: body });
+    assert.equal(note.path, original);
+    const result = await props().onMoveToHistory();
+    assert.equal(result.moved, 1, JSON.stringify(result.failures));
+    assert.equal(note.path, archived);
+    assert.equal(await vault.read(note), body);
+    assert.equal(await vault.read(history), historyWithRecordedId);
+  }
+});
+
+test("012 история блокирует неверный маркер и подмену файла с тем же коротким суффиксом", async (t) => {
+  const { path, id, history: historyMarkdown, invalidHistories, body, foreignBody } = markedHistoryCase;
+  const { props, vault, history, emitCreate, emitModify } = await openHistoryFixture(t, {
+    markdown: historyTransferCase.after, historyMarkdown,
+  });
+  const file = await vault.create(path, foreignBody);
+  await emitCreate(file);
+  const record = () => props().state.document.historyGroups.flatMap(({ tasks }) => tasks)[0];
+  assert.equal(record().notePath, undefined);
+  assert.equal(record().id, id);
+  await vault.process(file, () => body);
+  await emitModify(file);
+  assert.equal(record().notePath, path);
+  for (const invalid of invalidHistories) {
+    await vault.process(history, () => invalid);
+    await emitModify(history);
+    assert.equal(record().notePath, undefined);
+    assert.equal(record().id, undefined);
+    assert.equal((await props().onCleanCompleted()).moved, 0);
+  }
+});
+
+test("012 перенос дополняет однозначную старую ссылку полным ID и повторяется без дубля", async (t) => {
+  const { path, body, row, unmarkedHistory, history: expected } = markedHistoryCase;
+  const { after } = historyTransferCase;
+  const { controls, props, history, vault } = await openHistoryFixture(t, {
+    taskNotePath: path, taskMarkdown: body, markdown: `${after}${row}`, historyMarkdown: unmarkedHistory,
+  });
+  controls.beforeProcess = () => { throw new Error(historyTransferCase.beforeFailure); };
+  const partial = await props().onMoveToHistory();
+  assert.equal(partial.moved, 0);
+  assert.equal(await vault.read(history), expected);
+  assert.equal(controls.markdown, `${after}${row}`);
+  controls.beforeProcess = undefined;
+  const result = await props().onMoveToHistory();
+  assert.equal(result.moved, 1, JSON.stringify(result.failures));
+  assert.equal(await vault.read(history), expected);
+  assert.equal(controls.markdown, after);
+});
+
+test("012 конкурентная подмена полного ID с тем же суффиксом восстанавливает текущую строку", async (t) => {
+  const { path, body, row, history: expected, foreignHistory } = markedHistoryCase;
+  const { after } = historyTransferCase;
+  const before = `${after}${row}`;
+  const { controls, props, history, vault, emitModify } = await openHistoryFixture(t, {
+    taskNotePath: path, taskMarkdown: body, markdown: before, historyMarkdown: expected,
+  });
+  controls.afterSourceCallback = async () => {
+    controls.afterSourceCallback = undefined;
+    await vault.process(history, () => foreignHistory);
+  };
+  const result = await props().onMoveToHistory();
+  assert.equal(result.moved, 0);
+  assert.equal(result.failures.length, 1);
+  assert.equal(controls.markdown, before);
+  assert.equal(await vault.read(history), foreignHistory);
+  assert.equal((await props().onMoveToHistory()).moved, 0);
+  await vault.process(history, () => expected);
+  await emitModify(history);
+  assert.equal((await props().onMoveToHistory()).moved, 1);
+  assert.equal(await vault.read(history), expected);
+  assert.equal(controls.markdown, after);
+});
+
+test("012 пропавшие заметки с одинаковым префиксом различаются по полным ID, а конфликт блокирует очистку", async (t) => {
+  const { conflictingHistory, duplicateIdHistory, path, id, foreignId, body, day } = markedHistoryCase;
+  const { after, withPeriod, statistics } = historyTransferCase;
+  const { props, history, vault, mounts, emitCreate, emitModify } = await openHistoryFixture(t, {
+    markdown: withPeriod(after, statistics.rangedProperties), historyMarkdown: conflictingHistory,
+  });
+  const records = props().state.document.historyGroups.flatMap(({ tasks }) => tasks);
+  assert.deepEqual(Array.from(records, (task) => task.id), [id, foreignId]);
+  assert.ok(records.every((task) => task.notePath === undefined && task.completedAt === day));
+  await props().onOpenStatistics();
+  assert.match(mounts.at(-1).markup, historyCleanupCase.twoCompleted);
+  const file = await vault.create(path, body);
+  await emitCreate(file);
+  assert.equal((await props().onCleanCompleted()).moved, 0);
+  await vault.process(history, () => duplicateIdHistory);
+  await emitModify(history);
+  assert.equal((await props().onCleanCompleted()).moved, 0);
+  assert.equal(vault.getFileByPath(path), file);
+});
 
 test("перенос добавляет день существующей строке истории с сохранением текста и ссылки", async (t) => {
   const { month, day } = historyTransferCase;
@@ -706,7 +1918,7 @@ test("пакет после двух вставок сохраняет преж�
   const saved = await vault.read(history);
   assert.ok(saved.includes(`### Изменённый заголовок\n\n#### [[Мастерская/Мастерская.md]]\n${thirdRow}`));
   assert.ok(saved.includes(`### ${day}`));
-  for (const path of paths) assert.ok(saved.includes(row(path)));
+  for (const [index, path] of paths.entries()) assert.ok(saved.includes(historyTaskLine(path, `tsk_prior_day_${index}`)));
   const restored = await vault.process(history, (markdown) => markdown.replace("### Изменённый заголовок", `### ${priorDay}`));
   assert.equal((await props().onMoveToHistory()).moved, 1);
   assert.equal(await vault.read(history), restored);
@@ -772,20 +1984,21 @@ test("перенос в историю сначала проверяет ист�
 
 test("перенос в историю сохраняет файл при коллизии и архивирует старую заметку при повторе", async (t) => {
   const { controls, props, history, vault, note, renames } = await openHistoryFixture(t, { isArchived: false });
+  const { completedPath, occupiedCompletedPath } = completionArchiveCase;
   controls.updateLinksAfterRename = false;
-  controls.unindexedPaths = [archiveTaskCase.taskPath];
+  controls.unindexedPaths = [completedPath, occupiedCompletedPath];
   const [task] = props().state.document.groups[0].tasks;
   const blocked = await props().onMoveToHistory(task);
   assert.equal(blocked.moved, 0);
   assert.equal(await vault.read(history), historyTransferCase.history);
   assert.equal(note.path, renameTaskCase.oldPath);
   assert.equal(controls.markdown, historyTransferCase.working);
-  controls.unindexedPaths = [];
+  controls.unindexedPaths = [completedPath];
   assert.deepEqual(structuredClone(await props().onMoveToHistory(task)), { moved: 1, failures: [] });
-  assert.equal(note.path, archiveTaskCase.taskPath);
+  assert.equal(note.path, occupiedCompletedPath);
   assert.equal(controls.taskMarkdown, historyTransferCase.taskBody);
   assert.equal(controls.markdown, historyTransferCase.after);
-  assert.deepEqual(renames, [archiveTaskCase.taskPath]);
+  assert.deepEqual(renames, [occupiedCompletedPath]);
 });
 
 test("история читает старый Markdown и текстовую задачу, однократный перенос использует существующую ссылку", async (t) => {
@@ -812,8 +2025,9 @@ test("архивация чинит уже записанную ссылку и�
     isArchived: false, historyMarkdown: historyTransferCase.historyWithOldMarkdown,
   });
   controls.updateLinksAfterRename = false;
+  controls.unindexedPaths = [completionArchiveCase.completedPath];
   assert.equal((await props().onMoveToHistory()).moved, 1);
-  assert.equal(await vault.read(history), historyTransferCase.historyWithRecordedMarkdown);
+  assert.equal(await vault.read(history), historyTransferCase.historyWithRecordedSuffixId);
 });
 
 test("экран истории открывается из панели и стрелка возвращает к списку одним шагом", async (t) => {
@@ -822,7 +2036,7 @@ test("экран истории открывается из панели и ст
   });
   const current = () => mounts.at(-1).markup;
   assert.match(current(), /Перенести выполненные в историю<\/button>\s*<button[^>]*aria-label="История"/u);
-  assert.match(current(), /Сегодня <span[^>]*>1 задача/u);
+  assert.match(current(), /В работе <span[^>]*>1 задача/u);
   const { type } = activeLeaf.getViewState();
   await activeLeaf.openFile(note);
   activeLeaf.history.length = 0;
@@ -939,7 +2153,7 @@ test("открытая история показывает недоступно�
   const { activeLeaf, controls, props, mounts, emitModify } = await openHistoryFixture(t);
   await props().onOpenHistory();
   const { state: { document: { sourcePath } } } = props();
-  const screen = () => mounts.at(-1).markup.split('class="pfa-task-history"')[1];
+  const screen = () => historyScreen(mounts.at(-1).markup);
   assert.match(screen(), /Старая текстовая задача/u);
 
   controls.sourceAvailable = false;
@@ -969,7 +2183,7 @@ test("история показывает загрузку до получени
   await props().onOpenHistory();
   const { element } = mounts.at(-1);
   const pending = cloneElement(element, { state: { kind: "loading" } });
-  const screen = renderToStaticMarkup(pending).split('class="pfa-task-history"')[1];
+  const screen = historyScreen(renderToStaticMarkup(pending));
   assert.match(screen, /role="status">Читаю заметку…<\/p>/u);
   assert.doesNotMatch(screen, /В истории пока нет задач/u);
   assert.match(screen, /<button(?![^>]*\bdisabled\b)[^>]*aria-label="Назад к текущим задачам"/u);
@@ -986,7 +2200,7 @@ test("фильтр истории независим, включает гран�
   assert.deepEqual(props().state.document.period, before);
   await activeLeaf.goBack();
   assert.equal((await props().onMoveToHistory()).moved, 1);
-  assert.match(current(), /Сегодня <span[^>]*>0 задач/u);
+  assert.match(current(), /В работе <span[^>]*>0 задач/u);
   await props().onOpenHistory();
   assert.match(current(), /datetime="2026-11-29"/iu);
   assert.doesNotMatch(current(), /Старая текстовая задача/u);
@@ -1046,16 +2260,17 @@ test("история группирует нормализованный Markdow
   assert.match(september, /Задача с неверным днём/u);
   assert.equal([...september.matchAll(/<time\b/gu)].length, 1);
   assert.doesNotMatch(september, /Задача без месяца/u);
-  assert.match(september, /Со свойством/u);
+  assert.match(september, /Черновик/u);
+  assert.doesNotMatch(september, /Со свойством/u);
   assert.equal(monthBlock(full, "2026-11"), "");
   assert.equal([...full.matchAll(/Без даты выполнения/gu)].length, 1);
   assert.match(full, /Без даты выполнения[\s\S]*?Задача без месяца/u);
   await props().onChangeHistoryPeriod({ start: "2026-09-06", end: "2026-09-06" });
   const date = /<time dateTime="2026-09-06">([^<]+)<\/time>/u;
-  const filtered = mounts.at(-1).markup.split('class="pfa-task-history"')[1];
+  const filtered = historyScreen(mounts.at(-1).markup);
   assert.equal(date.exec(filtered)?.[1], date.exec(september)?.[1]);
   assert.match(filtered, /6 сентября 2026/u);
-  assert.match(filtered, /Задача в исходном дне[\s\S]*?Со свойством/u);
+  assert.match(filtered, /Задача в исходном дне[\s\S]*?Черновик/u);
   assert.doesNotMatch(filtered, /Задача только с месяцем|Задача с неверным днём/u);
   await props().onChangeHistoryPeriod({ start: "2026-11-29", end: "2026-11-29" });
   assert.match(mounts.at(-1).markup, /За этот период выполненных задач в истории нет/u);
@@ -1079,7 +2294,7 @@ test("перенесённая дата сохраняется после пра
   const period = { start: day, end: day };
   await props().onOpenHistory();
   await props().onChangeHistoryPeriod(period);
-  const current = () => mounts.at(-1).markup.split('class="pfa-task-history"')[1];
+  const current = () => historyScreen(mounts.at(-1).markup);
   assert.match(current(), /<a href="[^"]+">Запись с сохранённой датой<\/a>/u);
   await vault.process(file, (markdown) => markdown.replace(day, "2026-11-28"));
   await emitModify(file);
@@ -1180,7 +2395,7 @@ test("перенос использует прежнюю вики-ссылку �
   assert.equal(await vault.read(history), historyTransferCase.historyWithRecordedAlias);
   const rows = props().state.document.historyGroups.flatMap(({tasks}) => tasks);
   const [linked, duplicate] = rows.filter(({notePath}) => notePath === archiveTaskCase.taskPath);
-  assert.equal(linked?.title, "_Черновик_");
+  assert.equal(linked?.title, renameTaskCase.oldTitle);
   assert.equal(duplicate, undefined);
 });
 
@@ -1476,10 +2691,10 @@ test("внешнее изменение истории сбрасывает со
   assert.ok(saved.includes(`[[${first}]]`) && !saved.includes(`[[${second}]]`));
 });
 
-test("перенос использует имеющийся архивный адрес, который разрешился после перемещения", async (t) => {
-  const { working, historyWithMarkdown } = historyTransferCase;
+test("перенос без ID использует имеющийся архивный адрес, который разрешился после перемещения", async (t) => {
+  const { working, historyWithMarkdown, noIdBody } = historyTransferCase;
   const { props, history, vault } = await openHistoryFixture(t, {
-    isArchived: false, markdown: working, historyMarkdown: historyWithMarkdown,
+    isArchived: false, markdown: working, historyMarkdown: historyWithMarkdown, taskMarkdown: noIdBody,
   });
   const result = await props().onMoveToHistory();
   assert.equal(result.moved, 1, JSON.stringify(result.failures));
@@ -1492,13 +2707,14 @@ test("пакет сохраняет строку при смене ID или с�
     { change: "id", isArchived: false }, { change: "file", isArchived: false },
   ]) {
     const { before, working, after, secondShortRow, secondShortName, replacementId, replacementArchivePath } = historyTransferCase;
+    const firstPath = isArchived ? archiveTaskCase.taskPath : completionArchiveCase.completedPath;
     const { controls, props, history, vault, secondNote, replacementNote, emitIndexed } = await openHistoryFixture(t, {
       isArchived, markdown: `${isArchived ? before : working}${secondShortRow}`,
       secondTaskNotePath: completionArchiveCase.secondArchivedPath,
       replacementNotePath: replacementArchivePath,
     });
     controls.afterSourceWrite = async () => {
-      if (!isArchived && controls.markdown.includes(archiveTaskCase.taskPath)) return;
+      if (!isArchived && controls.markdown.includes(firstPath)) return;
       controls.afterSourceWrite = undefined;
       if (change === "id") {
         controls.secondTaskMarkdown = controls.secondTaskMarkdown.replace(/id: \S+/, `id: ${replacementId}`);
@@ -1514,7 +2730,7 @@ test("пакет сохраняет строку при смене ID или с�
     assert.equal(result.failures.length, 1);
     assert.equal(controls.markdown, `${after}${secondShortRow}`);
     const saved = await vault.read(history);
-    assert.ok(saved.includes(archiveTaskCase.taskPath));
+    assert.ok(saved.includes(firstPath));
     assert.ok(!saved.includes(secondNote.path) && !saved.includes(replacementNote.path));
   }
 });
@@ -1652,7 +2868,7 @@ async function openDisbandFixture(t) {
   return fixture;
 }
 
-test("расформирование «Сегодня» сохраняет порядок по проектам и архивную заметку", async (t) => {
+test("расформирование «В работе» сохраняет порядок по проектам и архивную заметку", async (t) => {
   const { controls, mounts, note, secondNote, renames, writes } = await openDisbandFixture(t);
   const { markup, element: { props: { onDisbandToday } } } = mounts.at(-1);
   assert.match(markup, disbandTodayCase.todayAction);
@@ -1671,12 +2887,12 @@ test("расформирование «Сегодня» сохраняет по�
   assert.equal(completed.completedAt, completionDateDisplay.expectedDate);
 });
 
-test("расформирование сохраняет переносы строк, когда «Сегодня» в конце и автообновление ссылок отключено", async (t) => {
+test("расформирование сохраняет переносы строк, когда «В работе» в конце и автообновление ссылок отключено", async (t) => {
   const { controls, mounts, emitModify } = await openDisbandFixture(t);
   const { before, after } = disbandTodayCase;
   const separator = "\r\n";
   const lines = before.split(separator);
-  const todayHeading = lines.indexOf("## Сегодня");
+  const todayHeading = lines.indexOf("## В работе");
   const projectHeading = lines.findIndex((line, index) => index > todayHeading && line.startsWith("## "));
   controls.markdown = [
     ...lines.slice(0, todayHeading), ...lines.slice(projectHeading), ...lines.slice(todayHeading, projectHeading),
@@ -1685,8 +2901,8 @@ test("расформирование сохраняет переносы стр�
   await emitModify();
   const { onDisbandToday } = mounts.at(-1).element.props;
   assert.equal((await onDisbandToday()).ok, true);
-  const expected = after.split(separator).filter((line) => line !== "## Сегодня");
-  expected.push("## Сегодня");
+  const expected = after.split(separator).filter((line) => line !== "## В работе");
+  expected.push("## В работе");
   assert.equal(controls.markdown, expected.join(separator));
 });
 
@@ -2067,6 +3283,18 @@ test("создание добавляет новый файл и строку в
   assert.equal(writes.length, 1);
 });
 
+test("012 переименование обычной задачи обновляет ссылку при отключённой автоматике Obsidian", async (t) => {
+  const { newTitle, newPath } = renameTaskCase;
+  const { before } = renameWithoutAliasCases[0];
+  const { controls, mounts } = await openTasksFixture(t, before);
+  controls.updateLinksAfterRename = false;
+  const { onRenameTask, state: { document: { groups } } } = currentProps(mounts);
+  const [task] = groups.flatMap(({ tasks }) => tasks);
+  const result = await onRenameTask({ task, title: newTitle, sourceMarkdown: before });
+  assert.ok(result.ok, result.message);
+  assert.equal(currentTask(mounts, newPath)?.title, newTitle);
+});
+
 test("переименование сохраняет ID, содержание, положение и отметку задачи", async (t) => {
   const { newTitle, newPath, body, action } = renameTaskCase;
   for (const { before, after } of renameWithoutAliasCases) {
@@ -2108,9 +3336,9 @@ test("создание и переименование используют пр
   assert.deepEqual(renames, [renamedPath]);
 });
 
-test("переименование обновляет путь и сохраняет псевдоним ссылки", async (t) => {
+test("переименование обновляет путь и удаляет псевдоним ссылки", async (t) => {
   const { newTitle, newPath } = renameTaskCase;
-  const { before, after, title } = renameWithAlias;
+  const { before, after } = renameWithAlias;
   const { controls, mounts } = await openTasksFixture(t, before);
   const current = () => mounts.at(-1).element.props;
   const shownTask = () => current().state.document.groups.flatMap(({ tasks }) => tasks)[0];
@@ -2118,13 +3346,13 @@ test("переименование обновляет путь и сохраня
   const result = await current().onRenameTask({ task, title: newTitle, sourceMarkdown: before });
 
   assert.equal(result.ok, true);
-  assert.equal(task.title, title);
-  assert.equal(shownTask().title, title);
+  assert.equal(task.title, renameTaskCase.oldTitle);
+  assert.equal(shownTask().title, newTitle);
   assert.equal(shownTask().notePath, newPath);
   assert.equal(controls.markdown, after);
 });
 
-test("чтение задачи с ID сохраняет префикс и псевдоним ссылки", async (t) => {
+test("чтение задачи с ID показывает имя файла даже при префиксе и псевдониме", async (t) => {
   const { markdown, title } = taskWithTitlePrefix;
   const { mounts } = await openTasksFixture(t, markdown);
   const { groups } = mounts.at(-1).element.props.state.document;
@@ -2252,6 +3480,252 @@ test("отказ обновления ссылок сообщает об уже 
   assert.deepEqual(writes, []);
 });
 
+test("012 создаёт отдельные сессии и восстанавливает признак из YAML", async (t) => {
+  const { mounts, createdNotes, leaves, ribbonClick, controls } = await openTasksFixture(t, createTaskMarkdown);
+  const { request, inbox, row, titleOf } = recurringCreation;
+  const result = await currentProps(mounts).onCreateTask(request);
+  assert.deepEqual({ ...result }, { ok: true, taskPath: inbox(1) });
+  assert.deepEqual([...createdNotes.keys()], [inbox(1), inbox(2), inbox(3)]);
+  await leaves.pop().view.onClose();
+  await ribbonClick();
+  const ids = new Set();
+  for (const path of createdNotes.keys()) {
+    const task = currentTask(mounts, path);
+    assert.equal(task.title, titleOf(path));
+    assert.equal(task.isRecurring, true);
+    assert.ok(task.id);
+    ids.add(task.id);
+    assert.ok(controls.markdown.includes(row(path)));
+    assert.match(createdNotes.get(path).markdown, /^recurring: true$/mu);
+  }
+  assert.equal(ids.size, 3);
+});
+
+test("012 пропускает занятые имена в обеих папках и создаёт следующий набор", async (t) => {
+  const { mounts, activeLeaf, controls } = await openTasksFixture(t, createTaskMarkdown);
+  const { vault } = activeLeaf.app;
+  const { request, inbox, work, occupiedFile } = recurringCreation;
+  await vault.create(work(1), occupiedFile);
+  controls.unindexedPaths.push(inbox(2));
+  const first = await currentProps(mounts).onCreateTask({ ...request, sessionCount: 2 });
+  assert.equal(first.taskPath, inbox(3));
+  assert.ok(vault.getFileByPath(inbox(4)));
+  assert.equal((await currentProps(mounts).onChangePeriod(undefined)).ok, true);
+  const second = await currentProps(mounts).onCreateTask({ ...request, sessionCount: 1 });
+  assert.equal(second.taskPath, inbox(5));
+  assert.equal(await vault.read(vault.getFileByPath(work(1))), occupiedFile);
+});
+
+test("012 лимит применён к базовой подписи, строковый recurring не включает признак", async (t) => {
+  const { mounts, activeLeaf, controls, emitModify } = await openTasksFixture(t, createTaskMarkdown);
+  const { request, inbox, row, quotedMarker } = recurringCreation;
+  const { maxTitle } = taskTitleBoundary;
+  const result = await currentProps(mounts).onCreateTask({ ...request, title: maxTitle, sessionCount: 1 });
+  assert.equal(result.taskPath, `${createTaskCase.inboxPath}/${maxTitle} (1).md`);
+  assert.equal(currentTask(mounts, result.taskPath).title, recurringCreation.titleOf(result.taskPath));
+  const markerPath = inbox(1);
+  await activeLeaf.app.vault.create(markerPath, quotedMarker);
+  const source = controls.markdown;
+  const sessionRow = row(result.taskPath);
+  controls.markdown = source.replace(sessionRow, `${sessionRow}\n${row(markerPath)}`);
+  await emitModify();
+  assert.equal(currentTask(mounts, markerPath).isRecurring, undefined);
+});
+
+test("012 продолжает пакет после отказа в середине и сохраняет первый файл", async (t) => {
+  const { mounts, activeLeaf, createdNotes } = await openTasksFixture(t, createTaskMarkdown);
+  const { vault } = activeLeaf.app;
+  const { request, inbox, failure } = recurringCreation;
+  const copy = vault.adapter.copy.bind(vault.adapter);
+  vault.adapter.copy = async (scratch, path) => {
+    if (path === inbox(2)) throw new Error(failure);
+    return copy(scratch, path);
+  };
+  const result = await currentProps(mounts).onCreateTask(request);
+  assert.equal(result.ok, false);
+  assert.equal(result.pending.sessions.notes.length, 1);
+  assert.equal(result.pending.sessions.linkedCount, 0);
+  const first = createdNotes.get(inbox(1));
+  assert.ok(first);
+  vault.adapter.copy = copy;
+  const retry = await currentProps(mounts).onCreateTask({ ...request, pending: result.pending });
+  assert.equal(retry.taskPath, inbox(1));
+  assert.deepEqual([...createdNotes.keys()], [inbox(1), inbox(2), inbox(3)]);
+  assert.equal(createdNotes.get(inbox(1)), first);
+});
+
+test("012 не продолжает набор с конфликтом подготовленного номера в work или подменённым ID", async (t) => {
+  for (const isReplacement of [false, true]) {
+    const { mounts, activeLeaf, createdNotes, writes } = await openTasksFixture(t, createTaskMarkdown);
+    const { vault } = activeLeaf.app;
+    const { request, inbox, work, failure, replacement } = recurringCreation;
+    const copy = vault.adapter.copy.bind(vault.adapter);
+    vault.adapter.copy = async (scratch, path) => {
+      if (path === inbox(2)) throw new Error(failure);
+      return copy(scratch, path);
+    };
+    const first = await currentProps(mounts).onCreateTask(request);
+    assert.equal(first.pending.sessions.notes.length, 1);
+    vault.adapter.copy = copy;
+    if (isReplacement) await vault.process(vault.getFileByPath(inbox(1)), () => replacement);
+    else await vault.create(work(1), replacement);
+    const saved = [...createdNotes.keys()];
+    const retry = await currentProps(mounts).onCreateTask({ ...request, pending: first.pending });
+    assert.equal(retry.ok, false);
+    assert.deepEqual([...createdNotes.keys()], saved);
+    assert.equal(writes.length, 0);
+    assert.equal(await vault.read(vault.getFileByPath(isReplacement ? inbox(1) : work(1))), replacement);
+  }
+});
+
+test("012 сохраняет ID скопированной заметки при задержке индекса и продолжает тот же пакет", async (t) => {
+  for (const isIndexRejected of [false, true]) {
+    const { mounts, activeLeaf, createdNotes } = await openTasksFixture(t, createTaskMarkdown);
+    const { vault } = activeLeaf.app;
+    const { request, inbox, failure } = recurringCreation;
+    const copy = vault.adapter.copy.bind(vault.adapter);
+    const rawRead = vault.adapter.read.bind(vault.adapter);
+    const getFile = vault.getFileByPath.bind(vault);
+    let hiddenPath;
+    let preparedPath;
+    vault.adapter.copy = async (scratch, path) => {
+      await copy(scratch, path);
+      preparedPath = scratch;
+      hiddenPath = path;
+      if (isIndexRejected) throw new Error(failure);
+    };
+    vault.getFileByPath = (path) => path === hiddenPath ? null : getFile(path);
+    vault.adapter.read = (path) => path === hiddenPath ? Promise.resolve(createdNotes.get(path).markdown) : rawRead(path);
+    const result = await currentProps(mounts).onCreateTask(request);
+    assert.equal(result.ok, false);
+    const [first] = result.pending.sessions.notes;
+    assert.equal(first.path, inbox(1));
+    assert.equal(result.pending.sessions.createdCount, 1);
+    assert.equal(await vault.adapter.exists(preparedPath, false), false);
+    const whileUnindexed = await currentProps(mounts).onCreateTask({ ...request, pending: result.pending });
+    assert.equal(whileUnindexed.ok, false);
+    assert.equal(createdNotes.size, 1);
+    hiddenPath = undefined;
+    vault.adapter.copy = copy;
+    const retry = await currentProps(mounts).onCreateTask({ ...request, pending: whileUnindexed.pending });
+    assert.equal(retry.taskPath, inbox(1));
+    assert.equal(currentTask(mounts, inbox(1)).id, first.id);
+    assert.equal(createdNotes.size, 3);
+  }
+});
+
+test("012 поздняя физическая коллизия сохраняет чужое назначение", async (t) => {
+  const { mounts, activeLeaf, createdNotes, writes } = await openTasksFixture(t, createTaskMarkdown);
+  const { vault } = activeLeaf.app;
+  const { request, inbox, replacement } = recurringCreation;
+  const copy = vault.adapter.copy.bind(vault.adapter);
+  const create = vault.create.bind(vault);
+  let temporary;
+  vault.adapter.copy = async (scratch, path) => {
+    temporary = scratch;
+    await create(path, replacement);
+    return copy(scratch, path);
+  };
+  const result = await currentProps(mounts).onCreateTask(request);
+  assert.equal(result.ok, false);
+  assert.equal(result.pending, undefined);
+  assert.equal(await vault.read(vault.getFileByPath(inbox(1))), replacement);
+  assert.equal(createdNotes.size, 1);
+  assert.equal(writes.length, 0);
+  assert.equal(await vault.adapter.exists(temporary, false), false);
+});
+
+test("012 повтор убирает свою временную копию после отказа очистки и сохраняет ID", async (t) => {
+  const { mounts, activeLeaf, createdNotes } = await openTasksFixture(t, createTaskMarkdown);
+  const { vault } = activeLeaf.app;
+  const { request, inbox, failure } = recurringCreation;
+  const remove = vault.adapter.remove.bind(vault.adapter);
+  let temporary;
+  vault.adapter.remove = async (path) => {
+    temporary = path;
+    throw new Error(failure);
+  };
+  const result = await currentProps(mounts).onCreateTask(request);
+  assert.equal(result.ok, false);
+  assert.equal(result.pending.sessions.createdCount, 1);
+  const [first] = result.pending.sessions.notes;
+  assert.equal(await vault.adapter.exists(temporary, false), true);
+  const originalTemp = temporary;
+  vault.adapter.remove = remove;
+  const retry = await currentProps(mounts).onCreateTask({ ...request, pending: result.pending });
+  assert.equal(retry.taskPath, inbox(1));
+  assert.equal(await vault.adapter.exists(originalTemp, false), false);
+  assert.equal(currentTask(mounts, inbox(1)).id, first.id);
+  assert.equal(createdNotes.size, 3);
+});
+
+test("012 повтор сохраняет связь квитанции с конкретными строками после частичной записи", async (t) => {
+  const { mounts, controls, createdNotes, writes, emitModify } = await openTasksFixture(t, createTaskMarkdown);
+  const { request, inbox, row, failure } = recurringCreation;
+  controls.afterSourceWrite = () => {
+    controls.markdown = controls.markdown.replace(row(inbox(2)), "");
+    throw new Error(failure);
+  };
+  const first = await currentProps(mounts).onCreateTask(request);
+  assert.equal(first.ok, false);
+  assert.deepEqual(Array.from(first.pending.sessions.linkedPaths), [inbox(1), inbox(3)]);
+  controls.afterSourceWrite = undefined;
+  controls.markdown = controls.markdown.replace(row(inbox(1)), row(inbox(2)));
+  const external = controls.markdown;
+  await emitModify();
+  const retry = await currentProps(mounts).onCreateTask({ ...request, pending: first.pending });
+  assert.equal(retry.ok, false);
+  assert.equal(controls.markdown, external);
+  assert.equal(writes.length, 1);
+  assert.equal(createdNotes.size, 3);
+});
+
+test("012 повтор перепроверяет уже записанные строки после проверки временных файлов", async (t) => {
+  const { mounts, controls, activeLeaf, writes, createdNotes } = await openTasksFixture(t, createTaskMarkdown);
+  const { request, inbox, row, failure } = recurringCreation;
+  controls.afterSourceWrite = () => { throw new Error(failure); };
+  const { pending } = await currentProps(mounts).onCreateTask(request);
+  controls.afterSourceWrite = undefined;
+  const { adapter } = activeLeaf.app.vault;
+  const exists = adapter.exists.bind(adapter);
+  const external = controls.markdown.replace(row(inbox(1)), "");
+  adapter.exists = async (path, ...args) => {
+    if (path.includes(pending.id)) controls.markdown = external;
+    return exists(path, ...args);
+  };
+  const result = await currentProps(mounts).onCreateTask({ ...request, pending });
+  assert.equal(controls.markdown, external);
+  assert.equal(result.ok, false);
+  assert.equal(result.pending.sessions.linkedCount, 2);
+  assert.equal(writes.length, 1);
+  assert.equal(createdNotes.size, request.sessionCount);
+});
+
+test("012 обнаруживает сохранённый пакет после ошибки списка и повторно не пишет строки", async (t) => {
+  const { mounts, controls, writes, createdNotes } = await openTasksFixture(t, createTaskMarkdown);
+  const { request, inbox, failure } = recurringCreation;
+  controls.afterSourceWrite = () => { throw new Error(failure); };
+  const result = await currentProps(mounts).onCreateTask(request);
+  assert.equal(result.ok, false);
+  assert.equal(result.pending.sessions.notes.length, 3);
+  assert.equal(result.pending.sessions.linkedCount, 3);
+  controls.afterSourceWrite = undefined;
+  const retry = await currentProps(mounts).onCreateTask({ ...request, pending: result.pending });
+  assert.equal(retry.taskPath, inbox(1));
+  assert.equal(writes.length, 1);
+  assert.equal(createdNotes.size, 3);
+});
+
+test("012 отклоняет неверное количество и недопустимое название до создания файлов", async (t) => {
+  const { mounts, createdNotes, writes } = await openTasksFixture(t, createTaskMarkdown);
+  const { request, wrongCounts } = recurringCreation;
+  for (const sessionCount of wrongCounts)
+    assert.equal((await currentProps(mounts).onCreateTask({ ...request, sessionCount })).ok, false);
+  assert.equal((await currentProps(mounts).onCreateTask({ ...request, title: createTaskCase.invalidTitle })).ok, false);
+  assert.equal(createdNotes.size, 0);
+  assert.equal(writes.length, 0);
+});
+
 test("частичный сбой создания допускает добавление того же файла и ID", async (t) => {
   const { mounts, controls, writes, createdNotes } = await openTasksFixture(t, createTaskMarkdown);
   const { title, projectPath, notePath, row } = createTaskCase;
@@ -2324,7 +3798,7 @@ test("создание учитывает неразрешённую ссылк�
   assert.equal(createdNotes.size, 0);
 });
 
-test("настроенный значок проекта виден в карточке и в «Сегодня»", async (t) => {
+test("настроенный значок проекта виден в карточке и в блоке «В работе»", async (t) => {
   const { controls, mounts, emitModify } = await openTasksFixture(t, completionCases[0].unchecked);
   const { projectIcons, emojiMatches, fallbackMatches } = iconizeFixture;
   controls.iconize = projectIcons;
@@ -2368,7 +3842,7 @@ function reorderShownTask(mounts, destinationTitle, sourceTitle = reorderTasks.f
   return onReorderTask(source, line);
 }
 
-test("перестановка сохраняет активный порядок «Сегодня» и проекта после переоткрытия", async (t) => {
+test("перестановка сохраняет активный порядок «В работе» и проекта после переоткрытия", async (t) => {
   const { first, last, expectedOrder } = reorderTasks;
   for (const { initial, reordered } of reorderCases) {
     const fixture = await openTasksFixture(t, initial);
@@ -2429,7 +3903,7 @@ test("комментарии на краях не мешают перестан�
   assert.deepEqual(writes, [reordered]);
 });
 
-test("активная задача переносится в «Сегодня» по проекту и возвращается в начало проекта", async (t) => {
+test("активная задача переносится в блок «В работе» по проекту и возвращается в начало проекта", async (t) => {
   for (const { initial, moved, returned } of moveCases) {
     const fixture = await openTasksFixture(t, initial);
     const { mounts, writes, leaves, ribbonClick, secondNote, renames } = fixture;
@@ -2514,7 +3988,7 @@ test("перенос сохраняет исходный файл при зан�
   assert.deepEqual(writes, []);
 });
 
-test("перенос отменяется при внешней правке, дубле, пояснении и повторном блоке «Сегодня»", async (t) => {
+test("перенос отменяется при внешней правке, дубле, пояснении и повторном блоке «В работе»", async (t) => {
   const { initial } = moveCases[0];
   const { mounts, notices, controls, writes, emitModify, projectNote, secondNote, renames } = await openTasksFixture(t, initial);
   controls.updateLinksAfterRename = false;
@@ -2533,11 +4007,12 @@ test("перенос отменяется при внешней правке, д
   controls.projectLinkDestination = projectNote;
   controls.beforeProcess = undefined;
 
-  const { duplicate, annotation, todayHeading } = ambiguousMoveCases;
+  const { duplicate, annotation, todayHeading, mixedHeadings } = ambiguousMoveCases;
   for (const [markdown, notice] of [
     [duplicate, completionFeedback.duplicate],
     [annotation, moveFeedback.annotation],
     [todayHeading, moveFeedback.todayHeading],
+    [mixedHeadings, moveFeedback.todayHeading],
   ]) {
     controls.markdown = markdown;
     await emitModify();
@@ -2548,7 +4023,7 @@ test("перенос отменяется при внешней правке, д
   assert.deepEqual(writes, []);
 });
 
-test("кнопка переноса в «Сегодня» скрыта у выполненной задачи", async (t) => {
+test("кнопка переноса в блок «В работе» скрыта у выполненной задачи", async (t) => {
   const { mounts, writes } = await openTasksFixture(t, completedMove);
   const { markup } = mounts.at(-1);
   assert.doesNotMatch(markup, moveFeedback.moveButton);
@@ -2588,18 +4063,7 @@ test("дубль свойства периода оставляет просмо
 });
 
 test("переключатель называет следующее действие с выполненными задачами", async () => {
-  const { outputFiles: [bundle] } = await build({
-    absWorkingDir: project,
-    entryPoints: ["src/pages/current-tasks/ui/TasksToolbar/index.ts"],
-    bundle: true,
-    format: "cjs",
-    external: ["obsidian", "react"],
-    write: false,
-  });
-  const module = { exports: {} };
-  const requireToolbar = (name) => name === "obsidian" ? {} : require(name);
-  runInNewContext(bundle.text, { module, exports: module.exports, require: requireToolbar });
-  const { TasksToolbar } = module.exports;
+  const { TasksToolbar } = await loadTaskComponent(taskComponents.toolbar);
 
   for (const { visible, next, label } of completedVisibilityCases) {
     let requested;
@@ -2627,13 +4091,13 @@ test("отметка записывает порядок выполненных,
 
     await setCompletion(first, true);
     await setCompletion(second, true);
-    await setCompletion(second, true);
+    await setCompletion(completionArchiveCase.secondCompletedTitle, true);
     assert.deepEqual(writes, [firstChecked, secondChecked]);
 
     await fixture.activeLeaf.view.onClose();
     leaves.pop();
     await ribbonClick();
-    await setCompletion(second, false);
+    await setCompletion(completionArchiveCase.secondCompletedTitle, false);
     assert.deepEqual(writes, [firstChecked, secondChecked, secondRestored]);
   }
 });
@@ -2727,6 +4191,96 @@ test("свёрнутые проекты и видимость выполненн
   assert.deepEqual([...initial.writes, ...reopened.writes], []);
 });
 
+test("заголовки проектов считают активные задачи при любом состоянии карточки", async (t) => {
+  const { markdown, singleProject, expected, projectGrip } = projectHeadingCountCase;
+  const { mounts, emitModify } = await openTasksFixture(t, markdown);
+  const markup = () => mounts.at(-1).markup;
+  const { preferences } = mounts.at(-1).element.props;
+  const { both, first } = collapsedProjectSettings;
+  async function checkHeadingsAfter(change) {
+    await change;
+    await emitModify();
+    assert.deepEqual(readHeadingCounts(markup()), expected);
+  }
+
+  await checkHeadingsAfter(preferences.setCompletedVisible(false));
+  assert.doesNotMatch(markup(), projectGrip);
+  await checkHeadingsAfter(preferences.setCompletedVisible(true));
+  await checkHeadingsAfter(preferences.setProjectsCollapsed(both, true));
+  assert.equal([...markup().matchAll(projectGrip)].length, 2);
+  await checkHeadingsAfter(preferences.setCompletedVisible(false));
+  await checkHeadingsAfter(preferences.setProjectsCollapsed(first, false));
+  assert.doesNotMatch(markup(), projectGrip);
+
+  const single = await openTasksFixture(t, singleProject);
+  await single.mounts.at(-1).element.props.preferences.setProjectsCollapsed(first, true);
+  await single.emitModify();
+  assert.doesNotMatch(single.mounts.at(-1).markup, projectGrip);
+});
+
+test("перестановка проектов сохраняет целые секции и защищает внешнюю правку", async (t) => {
+  const eol = "\r\n";
+  const prefix = ["---", "period_start:", "period_end:", "---", ""].join(eol);
+  const first = ["## [[Мастерская]]", "- [ ] [[Черновик]]", "### Подробности", "Примечание", "```md", "## Пример", "```"].join(eol);
+  const fixed = ["## В работе", "## Дополнительное", "Служебный текст"].join(eol);
+  const last = ["## [[Блог]]", "Текст блога"].join(eol);
+  const before = [prefix, first, fixed, last].join(eol);
+  const expected = [prefix, last, fixed, first].join(eol);
+  const { mounts, controls, writes } = await openTasksFixture(t, before);
+  const { onReorderProject, state: { document: { groups } } } = mounts.at(-1).element.props;
+  assert.equal(typeof onReorderProject, "function");
+  const [studio, blog] = groups.filter(({ kind }) => kind === "project");
+  await onReorderProject(studio.line, blog.line);
+  assert.equal(controls.markdown, expected);
+  const refreshed = mounts.at(-1).element.props;
+  const [newBlog, newStudio] = refreshed.state.document.groups.filter(({ kind }) => kind === "project");
+  const today = refreshed.state.document.groups.find(({ kind }) => kind === "today");
+  assert.equal(newBlog.title, blog.title);
+  assert.equal(newStudio.title, studio.title);
+  await refreshed.onReorderProject(newBlog.line, today.line);
+  assert.equal(controls.markdown, expected);
+  appendExternalListEdit(controls);
+  await refreshed.onReorderProject(newBlog.line, newStudio.line);
+  assert.deepEqual(writes, [expected]);
+  assert.equal(controls.markdown, `${expected}${externalListEdit}`);
+});
+
+test("перестановка проектов игнорирует заголовки и задачи в комментариях Obsidian", async (t) => {
+  const { before, after, hidden, links } = commentedProjectOrder;
+  const { mounts, controls, writes } = await openTasksFixture(t, before);
+  const current = () => mounts.at(-1);
+  const projects = () => current().element.props.state.document.groups.filter(({ kind }) => kind === "project");
+  const [first, second] = projects();
+  assert.equal(projects().length, 2);
+  assert.deepEqual(Array.from(first.tasks, ({ link }) => link), links);
+  assert.doesNotMatch(current().markup, hidden);
+
+  await current().element.props.onReorderProject(first.line, second.line);
+  assert.equal(controls.markdown, after);
+  assert.doesNotMatch(current().markup, hidden);
+  const [newFirst, newSecond] = projects();
+  assert.equal(newFirst.title, second.title);
+  assert.equal(newSecond.title, first.title);
+  assert.deepEqual(Array.from(newSecond.tasks, ({ link }) => link), links);
+
+  await current().element.props.onReorderProject(newFirst.line, newSecond.line);
+  assert.equal(controls.markdown, before);
+  assert.deepEqual(writes, [after, before]);
+});
+
+test("перестановка задач не отделяет строку от открытого в ней комментария Obsidian", async (t) => {
+  const { attachedComment, hidden, links } = commentedProjectOrder;
+  const { mounts, controls, writes } = await openTasksFixture(t, attachedComment);
+  const { markup, element: { props: { onReorderTask, state: { document: { groups } } } } } = mounts.at(-1);
+  const [project] = groups.filter(({ kind }) => kind === "project");
+  assert.deepEqual(Array.from(project.tasks, ({ link }) => link), [...links].reverse());
+  assert.doesNotMatch(markup, hidden);
+  const [first, second] = project.tasks;
+  await onReorderTask(second, first.line);
+  assert.equal(controls.markdown, attachedComment);
+  assert.deepEqual(writes, []);
+});
+
 test("сохранённое сворачивание применяется к одной карточке из двух с общей проектной заметкой", async (t) => {
   const { settings, firstCollapsed, secondExpanded } = repeatedProjectPanels;
   const { fixture, markup, writes } = await openWithViewSettings({ data: settings }, repeatedBlogPanels);
@@ -2813,7 +4367,7 @@ test("оборванный заголовок следующего блока н
   assert.deepEqual(writes, [checked]);
 });
 
-test("псевдоним проекта сохраняет его цвет и эмодзи в карточке и в Сегодня", async (t) => {
+test("псевдоним проекта сохраняет его цвет и эмодзи в карточке и в блоке «В работе»", async (t) => {
   const { mounts } = await openTasksFixture(t, aliasedBlogTasks);
   const { markup } = mounts.at(-1);
   const { panel, todayPrefix } = aliasedBlogExpected;
@@ -3027,19 +4581,10 @@ test("сохранённое состояние статистики без ис
 });
 
 test("нажатие колёсиком по ссылке открывает новую вкладку", async () => {
-  const { outputFiles: [bundle] } = await build({
-    absWorkingDir: project,
-    entryPoints: ["src/pages/current-tasks/ui/NoteLink/index.ts"],
-    bundle: true,
-    format: "cjs",
-    external: ["react/jsx-runtime"],
-    write: false,
-  });
-  const module = { exports: {} };
-  runInNewContext(bundle.text, { module, exports: module.exports, require });
+  const { NoteLink } = await loadTaskComponent(taskComponents.noteLink);
 
   const opened = [];
-  const link = module.exports.NoteLink({
+  const link = NoteLink({
     note: projectLinkNote,
     onOpenNote: async (...args) => opened.push(args),
   });

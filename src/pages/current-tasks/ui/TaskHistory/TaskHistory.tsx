@@ -1,10 +1,11 @@
-import { useId, useLayoutEffect, useRef } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { ALERT_ROLE, FOCUS_WITHOUT_SCROLL, OMIT_FROM_TAB_ORDER, STATUS_ROLE } from "../../../../shared/lib/dom";
 import { LABEL_SEPARATOR } from "../../../../shared/lib";
 import { ActionButton, Icon } from "../../../../shared/ui";
 import type { TaskPeriod } from "../../model/types";
 import type { ChangePeriod } from "../../model/task-period";
 import { HISTORY_NO_DATE } from "../../model/task-history/constants";
+import { HISTORY_COPY, type CleanCompleted } from "../../model/task-history";
 import { groupHistoryForView, type HistoryViewTask } from "../../model/task-history/history-view";
 import { isKindReady, taskReadStatus, type CurrentTasksState } from "../../model/view-state";
 import { CURRENT_TASKS_STATE } from "../../model/view-state.constants";
@@ -13,9 +14,13 @@ import { taskCountText } from "../task-count";
 import { NoteLink } from "../NoteLink";
 import { PeriodControl } from "../PeriodControl";
 import { ProjectIcon } from "../ProjectIcon";
-import { focusTaskElement } from "../task-focus";
+import { TaskHistoryDialog } from "../dialogs/TaskHistoryDialog";
+import { TASK_ARCHIVE_ICON } from "../../model/task-archive";
+import { focusTaskControl, focusTaskElement } from "../task-focus";
 import { COPY, FIRST_DAY_OF_MONTH, ICONS, TOP_SCROLL, YEAR_LENGTH } from "./constants";
 import { findHistoryLink, getOpenHistoryMonths, restoreHistoryMonths, type HistoryPosition, type OpenHistoryNote } from "./history-position";
+
+const { clean } = HISTORY_COPY;
 
 type HistoryEntry = Pick<HistoryViewTask["task"], "line" | "title">;
 type OpenHistoryEntry = (link: string, forceNewTab: boolean | undefined, entry: HistoryEntry) => Promise<void>;
@@ -54,7 +59,7 @@ function HistoryDays({ days, heading: Heading, onOpenEntry }: {
   ));
 }
 
-export function TaskHistory({ state, period, position, scrollContainer, onChangePeriod, onOpenNote, onBack }: {
+export function TaskHistory({ state, period, position, scrollContainer, onChangePeriod, onOpenNote, onBack, onCleanCompleted }: {
   state: CurrentTasksState;
   period?: TaskPeriod;
   position?: HistoryPosition;
@@ -62,8 +67,11 @@ export function TaskHistory({ state, period, position, scrollContainer, onChange
   onChangePeriod: ChangePeriod;
   onOpenNote: OpenHistoryNote;
   onBack: () => void;
+  onCleanCompleted?: CleanCompleted;
 }) {
   const headingId = useId();
+  const [isCleanupOpen, setCleanupOpen] = useState(false);
+  const cleanupControl = useRef<HTMLButtonElement>(null);
   const page = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const hasRestoredPosition = useRef(false);
@@ -80,6 +88,11 @@ export function TaskHistory({ state, period, position, scrollContainer, onChange
 
   const openEntry: OpenHistoryEntry = (link, forceNewTab, { line, title }) =>
     onOpenNote(link, forceNewTab, { line, title, openMonths: getOpenHistoryMonths(page.current) });
+
+  function handleCleanupClose() {
+    setCleanupOpen(false);
+    focusTaskControl(cleanupControl.current, FOCUS_WITHOUT_SCROLL);
+  }
 
   function renderRecords() {
     if (!isKindReady(state)) {
@@ -125,8 +138,11 @@ export function TaskHistory({ state, period, position, scrollContainer, onChange
           <h2 id={headingId} ref={heading} tabIndex={OMIT_FROM_TAB_ORDER}>{COPY.history}</h2>
         </div>
         <PeriodControl period={period} isPeriodEditable onChangePeriod={onChangePeriod} />
+        <ActionButton ref={cleanupControl} label={clean} icon={TASK_ARCHIVE_ICON} showLabel
+          onClick={onCleanCompleted ? () => setCleanupOpen(true) : undefined} />
       </header>
       {renderRecords()}
+      {isCleanupOpen && <TaskHistoryDialog isCleaning onConfirm={onCleanCompleted} onClose={handleCleanupClose} />}
     </section>
   );
 }

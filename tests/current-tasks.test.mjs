@@ -44,7 +44,7 @@ test("чтение действующего формата сохраняет г
   assert.deepEqual(diagnostics, expected.diagnostics);
 });
 
-test("чтение дат из свойств и группы «Сегодня»", () => {
+test("чтение дат из свойств и группы «В работе»", () => {
   const { markdown, expected } = propertiesFormat;
   const { format, period, groups, diagnostics } = parseCurrentTasks(markdown);
 

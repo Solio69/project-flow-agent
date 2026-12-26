@@ -1,6 +1,8 @@
 import type { App, TFile, WorkspaceLeaf } from "obsidian";
 import { resolveLink, WORKSPACE_TAB } from "../../../shared/api/obsidian";
 import { DIAGNOSTIC_COPY } from "./constants";
+import type { LinkedTask } from "../model/linked-tasks";
+import { verifyTaskNote } from "./task-note-id";
 
 const { missingLinkedNote } = DIAGNOSTIC_COPY;
 
@@ -10,12 +12,16 @@ export async function openLinkedNote(
   sourcePath: string,
   link: string,
   isNewTabForced: boolean,
-  preferExactPath = false,
+  expected?: Pick<LinkedTask, "notePath" | "id">,
 ): Promise<void> {
-  const { file: linked, path, subpath } = resolveLink(app, sourcePath, link);
-  const exact = preferExactPath && app.vault.getFileByPath(path);
-  const file = exact || linked;
+  const { file, subpath } = resolveLink(app, sourcePath, link);
   if (!file) throw new Error(missingLinkedNote);
+  if (expected) {
+    if (expected.notePath !== file.path) throw new Error(missingLinkedNote);
+    const verified = await verifyTaskNote(app.vault, file.path, expected.id, missingLinkedNote);
+    if (verified.file !== file) throw new Error(missingLinkedNote);
+    verified.assertUnchanged();
+  }
   const isNewTabRequested = isNewTabForced || sourceLeaf.getViewState().pinned;
   await openTaskNote(app, file, isNewTabRequested ? undefined : sourceLeaf, subpath);
 }

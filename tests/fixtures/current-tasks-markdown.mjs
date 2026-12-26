@@ -13,7 +13,7 @@ export const propertyTasks = [
   "period_start: 2026-11-23",
   "period_end: 2026-11-29",
   "---",
-  "## Сегодня",
+  "## В работе",
   "- [x] [[Мастерская/project inbox/Черновик]]",
   "- [ ] [[Пропавшая заметка]]",
   "## [[Мастерская/Мастерская|Творчество]]",
@@ -24,9 +24,13 @@ export const obsoleteTasks = [legacyPeriodHeading, "## [[Старое чтени
 
 const completionHeader = "\uFEFF---\r\nperiod_start: 2026-11-23\r\nperiod_end: 2026-11-29\r\nnote: 'Текст [ ]'\r\n---\r\n";
 const projectHeading = "## [[Мастерская]]";
-const todayHeading = "## Сегодня";
+const todayHeading = "## В работе";
+const legacyTodayHeading = "## Сегодня";
 const { oldLink, oldTitle, newLink } = renameTaskCase;
 const draftWikiLink = `[[${oldLink}|${oldTitle}]]`;
+const { completedLink, completedPath, secondCompletedPath } = completionArchiveCase;
+const archivedDraftLink = completedLink(completedPath);
+const restoredDraftLink = `[[${renameTaskCase.oldPath}]]`;
 const shortDraftRow = `- [ ] [[${oldTitle}]]`;
 const ambiguousTaskRow = "- [ ] Ссылка [[A]] и [[B]]";
 const completionRow = (mark) => `-\t[${mark}]  ${draftWikiLink}  `;
@@ -44,8 +48,8 @@ export const legacyArchivedToday = completionCases[0].checked.replace(oldLink, a
 
 export const standardCompletionArchive = completionCases.map(({ unchecked, checked }, index) => ({
   unchecked,
-  checked: (index === 0 ? returnedTodayMarkdown("x") : checked).replace(oldLink, archiveTaskCase.taskPath),
-  restored: (index === 0 ? returnedTodayMarkdown(" ") : unchecked).replace(oldLink, renameTaskCase.oldPath),
+  checked: (index === 0 ? returnedTodayMarkdown("x") : checked).replace(draftWikiLink, archivedDraftLink),
+  restored: (index === 0 ? returnedTodayMarkdown(" ") : unchecked).replace(draftWikiLink, restoredDraftLink),
 }));
 
 export const completionArchiveRoundTrip = standardCompletionArchive.map(({ unchecked, checked, restored }, index) => {
@@ -139,12 +143,12 @@ const aliasedDraftWikiLink = `[[${oldLink}|${draftAlias}]]`;
 const aliasedDraftMarkdown = completionCases[0].unchecked.replace(draftWikiLink, aliasedDraftWikiLink);
 export const renameWithAlias = {
   before: aliasedDraftMarkdown,
-  after: aliasedDraftMarkdown.replace(oldLink, newLink),
+  after: aliasedDraftMarkdown.replace(aliasedDraftWikiLink, `[[${renameTaskCase.newPath}]]`),
   title: draftAlias,
 };
 export const taskWithTitlePrefix = {
   markdown: aliasedDraftMarkdown.replace(aliasedDraftWikiLink, `${draftPrefix} ${aliasedDraftWikiLink}`),
-  title: `${draftPrefix} ${draftAlias}`,
+  title: oldTitle,
 };
 
 export const ambiguousCompletion = `${completionHeader}${projectHeading}\r\n${completionRow(" ")}\r\n${ambiguousTaskRow}${afterCompletion}`;
@@ -156,7 +160,7 @@ const completionList = `${completionHeader}${projectHeading}\r\n`;
 
 export const completionBeforeBrokenHeading = {
   unchecked: `${completionList}${completionRow(" ")}${brokenNextHeading}${afterCompletion}`,
-  checked: `${completionList}${completionRow("x").replace(oldLink, archiveTaskCase.taskPath)}${brokenNextHeading}${afterCompletion}`,
+  checked: `${completionList}${completionRow("x").replace(draftWikiLink, archivedDraftLink)}${brokenNextHeading}${afterCompletion}`,
 };
 export const completionWithTwoTasks = `${completionList}${completionRow(" ")}\r\n- [ ] [[Вторая задача]]`;
 const secondCompletionRow = (mark) => `- [${mark}] [[Вторая задача]]`;
@@ -164,23 +168,23 @@ const previouslyCompleted = "- [x] [[Готовая задача]]";
 const remainingActive = "- [ ] [[Другая активная задача]]";
 const taskAnnotation = "\r\n<!-- Пояснение к предыдущей задаче -->\r\n";
 export const completionAcrossAnnotation = `${completionList}${completionRow(" ")}${taskAnnotation}${secondCompletionRow(" ")}`;
-export const completionAlongsideAnnotation = `${completionList}${completionRow(" ")}${taskAnnotation}${secondCompletionRow("x").replace("Вторая задача", completionArchiveCase.secondArchivedPath)}`;
+const archivedOrderDraft = completionRow("x").replace(draftWikiLink, archivedDraftLink);
+const archivedOrderSecond = secondCompletionRow("x").replace("[[Вторая задача]]", completedLink(secondCompletedPath, "tsk_replaced"));
+const restoredOrderSecond = secondCompletionRow(" ").replace("Вторая задача", taskFileMove.inboxPath);
+export const completionAlongsideAnnotation = `${completionList}${completionRow(" ")}${taskAnnotation}${archivedOrderSecond}`;
 export const completedBeforeAnnotation = `${completionList}${completionRow("x")}\r\n${secondCompletionRow("x")}${taskAnnotation}${previouslyCompleted}`;
 export const completionWithOneActiveTask = `${completionList}${completionRow(" ")}\r\n${previouslyCompleted}`;
 const completionOrderStates = [
   [completionRow(" "), previouslyCompleted, secondCompletionRow(" "), remainingActive],
-  [secondCompletionRow(" "), remainingActive, completionRow("x").replace(oldLink, archiveTaskCase.taskPath), previouslyCompleted],
-  [remainingActive, secondCompletionRow("x").replace("Вторая задача", completionArchiveCase.secondArchivedPath), completionRow("x").replace(oldLink, archiveTaskCase.taskPath), previouslyCompleted],
-  [remainingActive, secondCompletionRow(" ").replace("Вторая задача", taskFileMove.inboxPath), completionRow("x").replace(oldLink, archiveTaskCase.taskPath), previouslyCompleted],
+  [secondCompletionRow(" "), remainingActive, archivedOrderDraft, previouslyCompleted],
+  [remainingActive, archivedOrderSecond, archivedOrderDraft, previouslyCompleted],
+  [remainingActive, restoredOrderSecond, archivedOrderDraft, previouslyCompleted],
 ];
 const projectCompletionOrder = completionOrderStates.map((rows) =>
   `${completionHeader}${projectHeading}\r\n${rows.join("\r\n")}${afterCompletion}`);
 const todayCompletionOrderDocument = (todayRows, projectRows) => `${completionHeader}${[
   todayHeading, ...todayRows, projectHeading, ...projectRows,
 ].join("\r\n")}${afterCompletion}`;
-const archivedOrderDraft = completionRow("x").replace(oldLink, archiveTaskCase.taskPath);
-const archivedOrderSecond = secondCompletionRow("x").replace("Вторая задача", completionArchiveCase.secondArchivedPath);
-const restoredOrderSecond = secondCompletionRow(" ").replace("Вторая задача", taskFileMove.inboxPath);
 export const completionOrderCases = [
   [
     todayCompletionOrderDocument([completionRow(" "), secondCompletionRow(" "), remainingActive], [previouslyCompleted]),
@@ -213,12 +217,12 @@ export const disbandTodayCase = {
   before: [disbandHeader, archivedTodayRow, blogTodayRow, secondTodayRow, projectAfterToday, existingProjectRow, blogHeading].join("\r\n"),
   after: [
     disbandHeader, projectAfterToday, archivedTodayRow,
-    secondTodayRow.replace(taskFileMove.workPath, taskFileMove.inboxPath),
-    existingProjectRow, blogHeading, blogTodayRow.replace(originalBlogPath.slice(0, -3), returnBlogPath),
+    `- [ ] [[${taskFileMove.inboxPath}]]`,
+    existingProjectRow, blogHeading, `- [ ] [[${returnBlogPath}]]`,
   ].join("\r\n"),
-  archivedTitle: "Архивный черновик",
-  todayAction: /<button(?=[^>]*aria-label="Расформировать «Сегодня»")(?=[^>]*aria-haspopup="dialog")(?![^>]*disabled="")[^>]*>/u,
-  copiedProjectAction: /Творчество<\/a>[^<]*<button[^>]*aria-label="Скопировать путь к файлу проекта «Творчество»"/u,
+  archivedTitle: oldTitle,
+  todayAction: /<button(?=[^>]*aria-label="Расформировать «В работе»")(?=[^>]*aria-haspopup="dialog")(?![^>]*disabled="")[^>]*>/u,
+  copiedProjectAction: /Творчество<\/a> <span class="pfa-heading-count"[^>]*>\d+ задач[^<]*<\/span>[^<]*<button[^>]*aria-label="Скопировать путь к файлу проекта «Творчество»"/u,
   copiedProjectPath: "D:\\Тестовое хранилище\\Проекты\\Мастерская\\Мастерская.md",
   originalBlogPath,
   returnBlogPath,
@@ -253,12 +257,12 @@ const moveDocument = (todayRows, projectRows) => `${completionHeader}${[
   todayHeading, ...todayRows, projectHeading, ...projectRows, blogHeading,
 ].join("\r\n")}${afterCompletion}`;
 const emptyTodayMove = [todayHeading, projectHeading, moveRow];
-const archivedDraftRow = completionRow("x").replace(oldLink, archiveTaskCase.taskPath);
+const archivedDraftRow = archivedOrderDraft;
 const activeDraftRow = completionRow(" ");
 export const completeTodayCase = {
   before: moveDocument([activeDraftRow, remainingActive], [previouslyCompleted, moveRow]),
   checked: moveDocument([remainingActive], [archivedDraftRow, previouslyCompleted, moveRow]),
-  restored: moveDocument([remainingActive], [moveRow, completionRow(" ").replace(oldLink, renameTaskCase.oldPath), previouslyCompleted]),
+  restored: moveDocument([remainingActive], [moveRow, completionRow(" ").replace(draftWikiLink, restoredDraftLink), previouslyCompleted]),
   noOwner: moveDocument([activeDraftRow], []).replace(`\r\n${projectHeading}`, ""),
   duplicateOwner: moveDocument([activeDraftRow], []).replace(projectHeading, `${projectHeading}\r\n${projectHeading}`),
   noOwnerMessage: /не удалось однозначно определить список проекта/iu,
@@ -300,6 +304,46 @@ export const archiveTaskCases = [
   { markdown: moveDocument([], [moveRow, completionRow("x")]), after: moveDocument([], [moveRow]), today: false, completed: true },
 ];
 
+const headingCount = /<h3[^>]*>(?:<a [^>]+>)?([^<]+)(?:<\/a>)? <span class="pfa-heading-count"[^>]*>([^<]+)<\/span>/gu;
+export const countLabels = { none: "0 задач", one: "1 задача", two: "2 задачи" };
+
+export function readHeadingCounts(markup) {
+  const counts = {};
+  for (const [, title, label] of markup.matchAll(headingCount)) counts[title] = label;
+  return counts;
+}
+
+const projectCountsMarkdown = moveDocument([previouslyCompleted], [moveRow, completionRow("x")])
+  .replace(blogHeading, `${blogHeading}\r\n${activeBlogRow.replace("[ ]", "[x]")}`);
+export const projectHeadingCountCase = {
+  markdown: projectCountsMarkdown,
+  singleProject: projectCountsMarkdown.slice(0, projectCountsMarkdown.lastIndexOf(blogHeading)),
+  expected: { "В работе": countLabels.one, "Мастерская": countLabels.one, "Контент": countLabels.none },
+  projectGrip: /class="pfa-project-grip"/gu,
+};
+
+const hiddenProjectHeading = "## [[Пример внутри комментария]]";
+const hiddenProjectTask = "- [ ] [[Задача внутри комментария]]";
+const exampleFence = "```md";
+const obsidianComment = "%%";
+const sectionLineBreak = "\r\n";
+const commentedProject = [
+  projectHeading, draftRow, obsidianComment, hiddenProjectTask, hiddenProjectHeading, hiddenProjectTask,
+  obsidianComment, moveRow, "### Подробности", "Обычный вложенный текст", exampleFence,
+  obsidianComment, hiddenProjectHeading, "```",
+].join(sectionLineBreak);
+const otherProject = [blogHeading, "Текст второго проекта"].join(sectionLineBreak);
+const projectOrderPrefix = `${completionHeader}${todayHeading}${sectionLineBreak}`;
+export const commentedProjectOrder = {
+  before: `${projectOrderPrefix}${[commentedProject, otherProject].join(sectionLineBreak)}`,
+  after: `${projectOrderPrefix}${[otherProject, commentedProject].join(sectionLineBreak)}`,
+  attachedComment: `${projectOrderPrefix}${commentedProject
+    .replace(`${obsidianComment}${sectionLineBreak}${moveRow}${sectionLineBreak}`, `${obsidianComment}${sectionLineBreak}`)
+    .replace(`${draftRow}${sectionLineBreak}${obsidianComment}`, `${moveRow}${sectionLineBreak}${draftRow} ${obsidianComment}`)}`,
+  hidden: /Пример внутри комментария|Задача внутри комментария/u,
+  links: [oldLink, "Вторая задача"],
+};
+
 export const createTaskMarkdown = `${completionHeader}${[
   todayHeading, projectHeading, draftRow, previouslyCompleted, blogHeading,
 ].join("\r\n")}${afterCompletion}`;
@@ -332,6 +376,12 @@ export const moveCases = [
   returned: returned.replace("[[Вторая задача]]", "[[Мастерская/project inbox/Вторая задача.md]]"),
 }));
 
+const [canonicalMove] = moveCases;
+moveCases.push({
+  initial: canonicalMove.initial.replace(todayHeading, legacyTodayHeading),
+  moved: canonicalMove.moved.replace(todayHeading, legacyTodayHeading),
+  returned: canonicalMove.returned.replace(todayHeading, legacyTodayHeading),
+});
 export const completedMove = moveDocument([], [secondCompletionRow("x")]);
 const [{ initial, moved }] = moveCases;
 const { title } = moveFeedback;
@@ -345,6 +395,7 @@ export const ambiguousMoveCases = {
   duplicate: moveDocument([moveRow], [moveRow]),
   annotation: moveDocument([], [`${moveRow}${taskAnnotation}${remainingActive}`]),
   todayHeading: moveDocument([todayHeading], [moveRow]),
+  mixedHeadings: moveDocument([legacyTodayHeading], [moveRow]),
 };
 
 export const moveAfterComment = moveDocument([], [`${remainingActive}${commentForNextTask}${moveRow}`]);

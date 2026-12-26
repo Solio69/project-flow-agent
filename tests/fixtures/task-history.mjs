@@ -1,4 +1,4 @@
-import { archiveTaskCase, renameTaskCase, taskFileMove } from "./scaffold-data.mjs";
+import { archiveTaskCase, completionArchiveCase, renameTaskCase, taskFileMove } from "./scaffold-data.mjs";
 
 export const historyFile = "История задач.md";
 export const projectPath = "Мастерская/Мастерская.md";
@@ -36,20 +36,110 @@ const legacy = `# История задач\n\n${legacyPeriod}\r\n\r\n### Ста
 const hiddenLink = `- [x] ${archiveLink}\n`;
 const codeFence = "```";
 const backtick = "`";
-const recordedSection = `## ${dated.slice(0, 7)}\n\n### ${dated}\n\n#### [[${projectPath}]]\n`;
+const recordedHeadings = (date) => `## ${date.slice(0, 7)}\n\n### ${date}\n\n#### [[${projectPath}]]\n`;
+const recordedSection = recordedHeadings(dated);
+const markedId = "tsk_abcdefgh_full";
+const foreignMarkedId = "tsk_abcdefgh_foreign";
+const markedTitle = "Сессия (1) — abcdefgh";
+const markedPath = `Мастерская/archive/completed/${markedTitle}.md`;
+const marker = `<!-- pfa-task-id: ${markedId} -->`;
+const markedLink = `- [x] [[${markedPath}]]`;
+const markedRow = `${markedLink} ${marker}\n`;
+const markedHistory = `${recordedSection}${markedRow}`;
+const foreignMarkedHistory = markedHistory.replace(markedId, foreignMarkedId);
+const staleCurrentPath = "Мастерская/archive/completed/Прежний адрес — abcdefgh.md";
+const staleCurrentRow = markedRow.replace(markedPath, staleCurrentPath);
+export const markedHistoryCase = {
+  id: markedId,
+  title: markedTitle,
+  path: markedPath,
+  day: dated,
+  history: markedHistory,
+  foreignHistory: foreignMarkedHistory,
+  conflictingHistory: `${markedHistory}${markedRow.replace(markedId, foreignMarkedId)}`,
+  duplicateIdHistory: `${markedHistory}${markedRow.replace("Сессия (1)", "Прежняя сессия")}`,
+  foreignId: foreignMarkedId,
+  unmarkedHistory: `${recordedSection}${markedLink}\n`,
+  row: markedRow,
+  staleCurrentRows: [staleCurrentRow, `  ${staleCurrentRow}`],
+  unrelatedCurrentRow: staleCurrentRow.replace(markedId, foreignMarkedId),
+  invalidHistories: [
+    `${recordedSection}${markedLink} \`${marker}\`\n`,
+    `${recordedSection}${markedLink} ${marker} ${marker}\n`,
+    `${recordedSection}${markedLink} <!-- pfa-task-id: invalid -->\n`,
+  ],
+  body: `---\nid: ${markedId}\ncompleted_at: ${dated}\n---\n\nТекст сессии\n`,
+  foreignBody: `---\nid: ${foreignMarkedId}\ncompleted_at: ${dated}\n---\n`,
+};
+export const historyActiveFilenameCase = {
+  original: renameTaskCase.oldPath,
+  archived: completionArchiveCase.completedPath,
+  staleNames: ["Прежнее имя.md", "Старая папка/Чужое имя.md"],
+  withStaleName: (body, name) => body.replace(`completed_at: ${dated}`, `completed_at: ${dated}\ncompletion_name: ${name}`),
+};
+export const historyTaskLine = (path, id) => `- [x] ${completionArchiveCase.completedLink(path, id)}\n`;
+export const recordedTask = ({ completedAt, notePath, id }) =>
+  `${recordedHeadings(completedAt)}${historyTaskLine(notePath, id)}`;
+export const legacyRecordedTask = (completedAt, link, title) =>
+  `${recordedHeadings(completedAt)}- [x] [[${link}|${title}]]\n`;
+const reusedArchivePath = "Мастерская/archive/completed/Повторное имя.md";
+const reusedActivePath = "Мастерская/project inbox/Повторное имя.md";
+const anotherReusablePath = "Мастерская/archive/completed/Другая заметка с тем же ID.md";
+const earlierArchiveId = "tsk_reused_earlier";
+const currentArchiveId = "tsk_reused_current";
+const earlierArchiveDay = "2026-11-27";
+const earlierArchiveHistory = recordedTask({ completedAt: earlierArchiveDay, notePath: reusedArchivePath, id: earlierArchiveId });
+const currentArchiveHistory = recordedTask({ completedAt: dated, notePath: reusedArchivePath, id: currentArchiveId });
+const legacyArchiveHistory = legacyRecordedTask(earlierArchiveDay, reusedArchivePath, "Прежняя задача без ID");
+const currentArchiveSection = currentArchiveHistory.split("\n").slice(2).join("\n");
+const legacyActiveHistory = legacyArchiveHistory.replace(reusedArchivePath, reusedActivePath);
+export const reusedArchiveCase = {
+  path: reusedArchivePath,
+  activePath: reusedActivePath,
+  anotherReusablePath,
+  earlierHistory: earlierArchiveHistory,
+  earlierLegacyHistory: legacyArchiveHistory,
+  earlierId: earlierArchiveId,
+  earlierDay: earlierArchiveDay,
+  id: currentArchiveId,
+  day: dated,
+  activeRow: historyTaskLine(reusedActivePath, currentArchiveId),
+  row: historyTaskLine(reusedArchivePath, currentArchiveId),
+  bothHistories: `${earlierArchiveHistory}\n${currentArchiveSection}`,
+  missingSecondDay: `${earlierArchiveHistory}\n### [[${projectPath}]]\n${historyTaskLine(reusedArchivePath, currentArchiveId)}`,
+  bothHistoriesBeforeArchive: `${earlierArchiveHistory}\n${currentArchiveSection.replace(reusedArchivePath, reusedActivePath)}`,
+  withLegacyHistory: `${legacyArchiveHistory}\n${currentArchiveSection}`,
+  legacyActiveHistory,
+  withLegacyActiveHistory: `${legacyActiveHistory}\n${currentArchiveSection}`,
+  withLegacyDuplicate: `${legacyArchiveHistory.replace(reusedArchivePath, anotherReusablePath)}\n${currentArchiveSection}`,
+  body: `---\nid: ${currentArchiveId}\ncompleted_at: ${dated}\n---\n\nНовая задача\n`,
+};
+export const historyScreen = (markup) => markup.split('class="pfa-task-history"')[1];
+export const historyCleanupCase = {
+  charts: (markup) => markup.split('class="pfa-stats-charts"')[1]?.split("</section></div>")[0],
+  fullBar: 'class="pfa-stats-fill" style="width:100%"',
+  unrelatedPath: "Мастерская/archive/completed/Документ.md",
+  taskRows: /class="pfa-history-task"/gu,
+  draftLink: /<a [^>]+>Черновик<\/a>/u,
+  twoCompleted: /2 из 2 задач выполнено/u,
+};
 const formattedAlias = `[[${archiveTaskCase.taskPath}|_Черновик_]]`;
+const priorSuffixArchivePath = "Мастерская/archive/completed/Черновик — example.md";
 export const historyDateConflictCase = {
   original: `${recordedSection}- [x] ${archiveLink}\n`,
   inserted: `${recordedSection.replace(dated, "2026-11-27")}- [x] [[${archiveTaskCase.taskPath}|Другая дата]]\n\n`,
 };
 export const historyTransferCase = {
-  before: `${properties}\n## Сегодня\n- [x] [[${archiveTaskCase.taskPath}|Черновик]]\n## [[Мастерская]]\n`,
-  working: `${properties}\n## Сегодня\n- [x] [[${renameTaskCase.oldPath}|Черновик]]\n## [[Мастерская]]\n`,
-  after: `${properties}\n## Сегодня\n## [[Мастерская]]\n`,
+  before: `${properties}\n## В работе\n- [x] [[${archiveTaskCase.taskPath}|Черновик]]\n## [[Мастерская]]\n`,
+  working: `${properties}\n## В работе\n- [x] [[${renameTaskCase.oldPath}|Черновик]]\n## [[Мастерская]]\n`,
+  after: `${properties}\n## В работе\n## [[Мастерская]]\n`,
   history: legacy,
   historyWithMarkdown: `${legacy}- [x] ${archiveLink}\n`,
   historyWithFormattedAlias: `${legacy}- [x] ${formattedAlias}\n`,
   historyWithRecordedMarkdown: `${legacy}\n${recordedSection}- [x] ${archiveLink}\n`,
+  historyWithRecordedId: `${legacy}\n${recordedSection}${historyTaskLine(completionArchiveCase.completedPath, "tsk_example")}`,
+  priorSuffixArchivePath,
+  historyWithRecordedSuffixId: `${legacy}\n${recordedSection}${historyTaskLine(priorSuffixArchivePath, "tsk_example")}`,
   historyWithRecordedAlias: `${legacy}\n${recordedSection}- [x] ${formattedAlias}\n`,
   visibleCommonMarkHistories: [
     { name: "вложенная задача", markdown: `${legacy}- Задачи проекта:\n    - [x] ${archiveLink}\n` },

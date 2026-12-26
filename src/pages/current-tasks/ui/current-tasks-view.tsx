@@ -30,13 +30,16 @@ import type { SetCompleted } from "../model/task-completion";
 import { PartialTaskCreation, TASK_CREATE_COPY, type CreateTask, type CreatedTaskReceipt, type CreateTaskResult } from "../model/task-create";
 import { DUPLICATE_TASK_COPY, type DuplicateTask } from "../model/task-duplicate";
 import { isEditableList, TaskEditError } from "../model/task-edit";
-import { HISTORY_COPY, type MoveToHistory } from "../model/task-history";
+import { HISTORY_COPY, type CleanCompleted, type MoveToHistory } from "../model/task-history";
+import { cleanCompleted } from "../api/clean-completed";
 import { DISBAND_TODAY_COPY, type DisbandToday, type MoveTask } from "../model/task-move";
 import { NOTE_PATH_COPY, type CopyTaskPath } from "../model/task-note-path";
 import { PERIOD_WRITE_COPY, type ChangePeriod, type PeriodChangeResult } from "../model/task-period";
-import { RenameTaskSourceChanged, TASK_RENAME_COPY, type RenameTask, type RenameTaskResult } from "../model/task-rename";
+import { PartialTaskSessionEdit, RenameTaskSourceChanged, TASK_RENAME_COPY, type RenameTask, type RenameTaskResult } from "../model/task-rename";
 import { PartialTaskTransfer, TASK_TRANSFER_COPY, type TransferTask, type TransferTaskResult } from "../model/task-transfer";
 import type { ReorderTask } from "../model/task-reorder";
+import { PROJECT_REORDER_COPY, type ReorderProject } from "../model/project-reorder";
+import { reorderProjects } from "../api/reorder-projects";
 import { isKindReady, type CurrentTasksState } from "../model/view-state";
 import { CURRENT_TASKS_STATE } from "../model/view-state.constants";
 import { periodDateSchema } from "../model/period-properties";
@@ -49,14 +52,15 @@ const {
   completionLog, completionFailed, moveLog, moveFailed, reorderLog, reorderFailed, createLog, renameLog, transferLog, archiveLog,
   statisticsNavigationFailed, statisticsNavigationLog, historyNavigationFailed, historyNavigationLog, disbandLog,
 } = ERROR_COPY;
-const { failed: createFailed, busy } = TASK_CREATE_COPY;
-const { failed: renameFailed } = TASK_RENAME_COPY;
+const { failed: createFailed, busy, occupiedPath } = TASK_CREATE_COPY;
+const { failed: renameFailed, occupied } = TASK_RENAME_COPY;
 const { failed: transferFailed } = TASK_TRANSFER_COPY;
 const { failed: archiveFailed } = TASK_ARCHIVE_COPY;
 const { failed: periodFailed, staleDraft } = PERIOD_WRITE_COPY;
 const { success: copiedPath, failed: copyPathFailed } = NOTE_PATH_COPY;
 const { success: duplicated, failed: duplicateFailed } = DUPLICATE_TASK_COPY;
 const { success: disbanded, failed: disbandFailed } = DISBAND_TODAY_COPY;
+const { log: projectReorderLog, failed: projectReorderFailed } = PROJECT_REORDER_COPY;
 
 type TaskEditHandlers = {
   onChangePeriod?: ChangePeriod;
@@ -64,11 +68,13 @@ type TaskEditHandlers = {
   onMoveTask?: MoveTask;
   onDisbandToday?: DisbandToday;
   onReorderTask?: ReorderTask;
+  onReorderProject?: ReorderProject;
   onCreateTask?: CreateTask;
   onRenameTask?: RenameTask;
   onTransferTask?: TransferTask;
   onArchiveTask?: ArchiveTask;
   onMoveToHistory?: MoveToHistory;
+  onCleanCompleted?: CleanCompleted;
   onDuplicateTask?: DuplicateTask;
 };
 
@@ -116,8 +122,8 @@ export class CurrentTasksView extends ItemView {
   private stopWatching?: () => void;
   private relatedPaths = new Set<string>();
   private readingPaths?: ReadonlySet<string>;
-  private missingHistoryTargets = new Set<string>();
-  private readingHistoryTargets?: ReadonlySet<string>;
+  private missingTargets = new Set<string>();
+  private readingTargets?: ReadonlySet<string>;
   private revision = 0;
   private isEditInFlight = false;
   private readonly pendingDuplicates = new Map<string, CreatedTaskReceipt>();
@@ -197,7 +203,7 @@ export class CurrentTasksView extends ItemView {
       () => { if (!this.isEditInFlight) void this.refresh(); },
       (path) => {
         const name = noteName(path)?.toLowerCase();
-        return Boolean(name && (this.missingHistoryTargets.has(name) || this.readingHistoryTargets?.has(name)));
+        return Boolean(name && (this.missingTargets.has(name) || this.readingTargets?.has(name)));
       },
     );
     await this.refresh();
@@ -209,8 +215,8 @@ export class CurrentTasksView extends ItemView {
     this.stopWatching = undefined;
     this.relatedPaths.clear();
     this.readingPaths = undefined;
-    this.missingHistoryTargets.clear();
-    this.readingHistoryTargets = undefined;
+    this.missingTargets.clear();
+    this.readingTargets = undefined;
     this.root?.unmount();
     this.root = undefined;
   }
@@ -218,15 +224,15 @@ export class CurrentTasksView extends ItemView {
   private async refresh(): Promise<void> {
     const revision = ++this.revision;
     const readingPaths = new Set<string>();
-    const readingHistoryTargets = new Set<string>();
+    const readingTargets = new Set<string>();
     this.readingPaths = readingPaths;
-    this.readingHistoryTargets = readingHistoryTargets;
+    this.readingTargets = readingTargets;
     let state: CurrentTasksState;
     try {
       const document = await readCurrentTasks(this.app, (path) => { readingPaths.add(path); }, {
-        onMissingHistoryLink: (link) => {
+        onMissingLink: (link) => {
           const name = noteName(link)?.toLowerCase();
-          if (name) readingHistoryTargets.add(name);
+          if (name) readingTargets.add(name);
         },
       });
       state = document ? { kind: ready, document } : { kind: errorState, message: sourceMissing };
@@ -238,8 +244,8 @@ export class CurrentTasksView extends ItemView {
     if (revision !== this.revision || !this.root) return;
     this.relatedPaths = readingPaths;
     this.readingPaths = undefined;
-    this.missingHistoryTargets = readingHistoryTargets;
-    this.readingHistoryTargets = undefined;
+    this.missingTargets = readingTargets;
+    this.readingTargets = undefined;
     if (isKindReady(state)) {
       const { groups } = state.document;
       void this.preferences.migrateCollapsedProjects(groups);
@@ -285,7 +291,9 @@ export class CurrentTasksView extends ItemView {
       } : undefined;
       if (position) this.historyNoteExit = position;
       try {
-        await this.openNote(() => openLinkedNote(this.app, this.leaf, taskHistoryPath(sourcePath), link, forceNewTab, true));
+        const entry = state.document.historyGroups?.flatMap(({ tasks }) => tasks)
+          .find((task) => task.link === link && (origin ? task.line === origin.line : task.notePath));
+        await this.openNote(() => openLinkedNote(this.app, this.leaf, taskHistoryPath(sourcePath), link, forceNewTab, entry));
       } finally {
         if (this.historyNoteExit === position) this.historyNoteExit = undefined;
       }
@@ -381,6 +389,18 @@ export class CurrentTasksView extends ItemView {
         if (result?.moved && !result.failures.length) new Notice(HISTORY_COPY.success(result.moved));
         return result ?? { moved: 0, failures: [{ title: selection?.title ?? HISTORY_COPY.bulkAction, message: busy }] };
       },
+      onCleanCompleted: async () => {
+        const result = await this.withTaskEdit(state, async () => {
+          try {
+            const cleanup = await cleanCompleted(this.app);
+            if (!cleanup.failures.length) new Notice(HISTORY_COPY.cleanSuccess(cleanup.moved));
+            return cleanup;
+          } catch (error) {
+            return { moved: 0, failures: [{ title: HISTORY_COPY.clean, message: error instanceof TaskEditError ? error.message : HISTORY_COPY.cleanFailed }] };
+          }
+        });
+        return result ?? { moved: 0, failures: [{ title: HISTORY_COPY.clean, message: busy }] };
+      },
       onSetCompleted: (task, completed) => this.runTaskEdit(
         state, () => setTaskCompletion(this.app, document, task, completed), completionLog, completionFailed,
       ),
@@ -409,6 +429,9 @@ export class CurrentTasksView extends ItemView {
       },
       onReorderTask: (task, destinationLine) => this.runTaskEdit(
         state, () => reorderCurrentTask(this.app, document, task, destinationLine), reorderLog, reorderFailed,
+      ),
+      onReorderProject: (sourceLine, destinationLine) => this.runTaskEdit(
+        state, () => reorderProjects(this.app, document, sourceLine, destinationLine), projectReorderLog, projectReorderFailed,
       ),
       onDuplicateTask: async (request) => {
         const { task: { id }, title } = request;
@@ -449,19 +472,25 @@ export class CurrentTasksView extends ItemView {
         return result ?? { ok: false, message: busy, pending: request.pending };
       },
       onRenameTask: async (request) => {
+        const { pending } = request;
         const result = await this.withTaskEdit<RenameTaskResult>(state, async () => {
           try {
             const taskPath = await renameCurrentTask(this.app, document, request);
             return { ok: true, taskPath };
           } catch (error) {
+            if (error instanceof PartialTaskSessionEdit)
+              return { ok: false, message: error.message, pending: error.receipt, latestSourceMarkdown: error.sourceMarkdown };
             if (error instanceof RenameTaskSourceChanged)
-              return { ok: false, message: error.message, latestSourceMarkdown: error.sourceMarkdown };
-            if (error instanceof TaskEditError) return { ok: false, message: error.message };
+              return { ok: false, message: error.message, latestSourceMarkdown: error.sourceMarkdown, pending };
+            if (error instanceof TaskEditError) {
+              const isNameTaken = !pending && error.message === occupiedPath;
+              return { ok: false, message: isNameTaken ? occupied : error.message, pending };
+            }
             console.error(renameLog, error);
-            return { ok: false, message: renameFailed };
+            return { ok: false, message: renameFailed, pending };
           }
         });
-        return result ?? { ok: false, message: busy };
+        return result ?? { ok: false, message: busy, pending };
       },
       onTransferTask: async (request) => {
         const result = await this.withTaskEdit<TransferTaskResult>(state, async () => {

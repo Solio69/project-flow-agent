@@ -17,7 +17,7 @@ const { invalidList, ambiguousGroup, conflict, interleavedText, invalidLink } =
   TASK_EDIT_COPY;
 
 export type TaskRow = { line: number; link: string };
-type TaskIdentity = TaskRow & { id: string; notePath: string };
+type TaskIdentity = TaskRow & { id: string; notePath: string; isRecurring?: boolean };
 export type EditableTask = CurrentTask & TaskIdentity;
 
 export class TaskEditError extends Error {}

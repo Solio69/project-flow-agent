@@ -9,18 +9,23 @@ import {
   LEGACY_DATE_RANGE_PATTERN,
   LEGACY_PERIOD_HEADING_PATTERN,
   MARKDOWN_BOM,
+  MARKDOWN_LINE_BREAK,
   PERIOD_FIELD,
   PROJECT_HEADING_MARKER,
   PROJECT_LINK_PATTERN,
   TASK_LINKS_PATTERN,
   TASK_PATTERN,
   TODAY_HEADING,
+  TODAY_HEADINGS,
   TRAILING_HEADING_MARKERS_PATTERN,
   UNCHECKED_MARK,
   WIKI_LINK_ALIAS_SEPARATOR,
   WIKI_LINK_DELIMITERS,
 } from "./parse-current-tasks.constants";
 import { periodDateSchema, readPeriodProperties, writablePeriodProperties } from "./period-properties";
+import { maskObsidianComments } from "./task-history/markdown-context";
+import { readTaskIdComment } from "./task-completion/task-id-comment";
+import { TASK_ID_COMMENT_PATTERN } from "./task-completion/constants";
 import type {
   ActionDiagnostic, CurrentTask, CurrentTaskGroup, CurrentTasksDocument, TaskPeriod, TasksFormat,
 } from "./types";
@@ -118,6 +123,7 @@ function readTask(
   { line, text: sourceText }: SourceLine,
   format: TasksFormat,
   diagnostics: ActionDiagnostic[],
+  hasHiddenContent: boolean,
 ): CurrentTask | undefined {
   const row = TASK_PATTERN.exec(sourceText.trimEnd());
   if (!row) {
@@ -125,8 +131,11 @@ function readTask(
     return;
   }
 
-  const [, mark, text] = row;
+  const [, mark, contents] = row;
+  const completionId = readTaskIdComment(contents);
+  const text = completionId ? contents.replace(TASK_ID_COMMENT_PATTERN, EMPTY_STRING).trimEnd() : contents;
   const task: CurrentTask = { line, title: text, completed: mark !== UNCHECKED_MARK };
+  if (completionId !== undefined) task.completionId = completionId;
   const links = Array.from(text.matchAll(TASK_LINKS_PATTERN));
   const [firstLink] = links;
   const [rawLink, linkContents] = firstLink ?? [];
@@ -136,7 +145,7 @@ function readTask(
     diagnostics.push({ line, message: ambiguousTaskLink });
     return task;
   }
-  if (format === TASKS_FORMAT.properties && rawLink !== text) {
+  if (format === TASKS_FORMAT.properties && (rawLink !== text || hasHiddenContent)) {
     diagnostics.push({ line, message: expectedTaskLink });
   }
   if (rawLink && note) {
@@ -147,14 +156,16 @@ function readTask(
 }
 
 export function parseCurrentTasks(markdown: string): CurrentTasksDocument {
-  const lines = markdown.replace(MARKDOWN_BOM, EMPTY_STRING).split(/\r\n?|\n/);
+  const source = markdown.replace(MARKDOWN_BOM, EMPTY_STRING);
+  const lines = source.split(MARKDOWN_LINE_BREAK);
   const diagnostics: ActionDiagnostic[] = [];
   const properties = readPeriodProperties(lines, diagnostics);
   const { fields, bodyStart, hasDuplicatePeriodFields, hasUnclosedFrontmatter } = properties;
   const writable = writablePeriodProperties(properties);
   const { start, end } = writable ?? {};
   const isPeriodEditable = Boolean(writable);
-  const body = Array.from(markdownLines(lines, bodyStart));
+  const visible = maskObsidianComments(source);
+  const body = Array.from(markdownLines(visible === source ? lines : visible.split(MARKDOWN_LINE_BREAK), bodyStart));
   const format = fields.size ? TASKS_FORMAT.properties : TASKS_FORMAT.legacy;
   const isLegacyPeriodReadable = format === TASKS_FORMAT.legacy && !hasUnclosedFrontmatter;
   const legacyPeriod = isLegacyPeriodReadable ? readLegacyPeriod(body, diagnostics) : undefined;
@@ -179,10 +190,10 @@ export function parseCurrentTasks(markdown: string): CurrentTasksDocument {
       const label = headingText.replace(TRAILING_HEADING_MARKERS_PATTERN, "").trim();
       const projectLink = PROJECT_LINK_PATTERN.exec(label);
       const project = projectLink && wikiLink(projectLink[1]);
-      const isToday = label === TODAY_HEADING;
+      const isToday = TODAY_HEADINGS.has(label);
       const kind = isToday ? TASK_GROUP_KIND.today : TASK_GROUP_KIND.project;
       if (isToday || project) {
-        group = { kind, line, title: project?.title ?? label, link: project?.link, tasks: [] };
+        group = { kind, line, title: project?.title ?? TODAY_HEADING, link: project?.link, tasks: [] };
         groups.push(group);
       } else if (hasWikiLinkDelimiter(label)) {
         diagnostics.push({ line, message: invalidProjectHeading });
@@ -190,7 +201,7 @@ export function parseCurrentTasks(markdown: string): CurrentTasksDocument {
       continue;
     }
     if (!group || !text || HORIZONTAL_RULE_PATTERN.test(text)) continue;
-    const task = readTask(source, format, diagnostics);
+    const task = readTask(source, format, diagnostics, sourceText !== lines[line - 1]);
     if (task) group.tasks.push(task);
   }
   return { format, period, hasDuplicatePeriodFields, isPeriodEmpty, isPeriodEditable, groups, diagnostics };

@@ -1,14 +1,16 @@
 import type { App, TFile } from "obsidian";
 import { resolveLink } from "../../../shared/api/obsidian";
-import { MARKDOWN_EXTENSION_PATTERN, VAULT_PATH_SEPARATOR } from "../../../shared/lib/note-path";
+import { MARKDOWN_EXTENSION_PATTERN } from "../../../shared/lib/note-path";
+import { assertSessionDestination } from "./active-task-path";
 import type { TasksSnapshot } from "../model/linked-tasks";
 import { TASK_CREATE_COPY } from "../model/task-create";
 import {
-  readEditableList, rewriteTaskLink, TASK_EDIT_COPY, TaskEditError, type EditableTask, type TaskRow,
+  isTaskLinkAliased, readEditableList, rewriteTaskLink, TASK_EDIT_COPY, TaskEditError, type EditableTask, type TaskRow,
 } from "../model/task-edit";
 import { assertCurrentSource } from "./source-note";
 import { captureTaskLinkChanges, isLinkToTaskPath, matchesTaskFile } from "./task-file-move-links";
 import { readTaskId } from "./task-note-id";
+import { matchesCompletedTaskId } from "./completed-folder";
 
 const { conflict, duplicateTask, taskChanged } = TASK_EDIT_COPY;
 const { occupiedPath } = TASK_CREATE_COPY;
@@ -18,19 +20,17 @@ type FileMovePlan = {
   source: TFile;
   assertCurrent: (isSelectedFileChanged?: boolean) => void;
   isListUpdateOnly: boolean;
+  isPathReused?: boolean;
   isMissingRowAllowed?: boolean;
   restoreOnFailure?: boolean;
   prepareFile?: () => Promise<() => void>;
+  verifyBeforeChange?: () => Promise<void>;
   isPreviousLinkCandidate?: (link: string) => boolean;
-  editList: (markdown: string, task: TaskRow) => string;
+  completionId?: string | null;
+  editList?: (markdown: string, task: TaskRow) => string;
   failedMessage: string;
   partialError: (taskPath: string) => TaskEditError;
 };
-
-export function taskFilePathIn(folderPath: string, notePath: string) {
-  const name = notePath.slice(notePath.lastIndexOf(VAULT_PATH_SEPARATOR) + VAULT_PATH_SEPARATOR.length);
-  return `${folderPath}${VAULT_PATH_SEPARATOR}${name}`;
-}
 
 function isExpectedTaskLink(link: string, originalLink: string, path: string) {
   return link === originalLink || isLinkToTaskPath(link, path);
@@ -74,17 +74,19 @@ function isTaskStillInOriginalGroup(
 export async function moveTaskFileAndUpdateList(
   app: App,
   snapshot: TasksSnapshot,
-  { id, notePath, link: originalLink }: Omit<EditableTask, "id"> & { id?: string },
+  { id, notePath, link: originalLink, isRecurring }: Omit<EditableTask, "id"> & { id?: string },
   {
-    taskPath, source, assertCurrent, isListUpdateOnly, isMissingRowAllowed = false, restoreOnFailure = false,
-    prepareFile, isPreviousLinkCandidate, editList, failedMessage, partialError,
+    taskPath, source, assertCurrent, isListUpdateOnly, isPathReused, isMissingRowAllowed = false, restoreOnFailure = false,
+    prepareFile, verifyBeforeChange, isPreviousLinkCandidate, completionId, editList, failedMessage, partialError,
   }: FileMovePlan,
 ) {
   const { sourcePath, sourceMarkdown, groups } = snapshot;
   const { vault, fileManager } = app;
+  const rename = isPathReused ? vault.rename.bind(vault) : fileManager.renameFile.bind(fileManager);
   const currentPath = isListUpdateOnly ? taskPath : notePath;
   const file = vault.getFileByPath(currentPath);
-  if (!file || !MARKDOWN_EXTENSION_PATTERN.test(currentPath)) throw new TaskEditError(taskChanged);
+  if (!file || !MARKDOWN_EXTENSION_PATTERN.test(currentPath) ||
+      !matchesCompletedTaskId(currentPath, id) || !matchesCompletedTaskId(taskPath, id)) throw new TaskEditError(taskChanged);
   const rows = groups.flatMap(({ tasks }) => tasks).filter(({ id: rowId, notePath: rowPath, link }) => {
     const isKnownRow = (id !== undefined && rowId === id) || rowPath === currentPath;
     const isExpectedLinkAfterMove = isListUpdateOnly && Boolean(link && isExpectedTaskLink(link, originalLink, taskPath));
@@ -112,29 +114,49 @@ export async function moveTaskFileAndUpdateList(
   const isExpectedUnresolvedLink = isListUpdateOnly && !linked && isExpectedTaskLink(link, originalLink, taskPath);
   if (linked !== file && !isExpectedUnresolvedLink) throw new TaskEditError(taskChanged);
   if (!isListUpdateOnly && vault.getAbstractFileByPath(taskPath)) throw new TaskEditError(occupiedPath);
-  const prepared = rewriteTaskLink(sourceMarkdown, row, taskPath);
+  const prepared = rewriteTaskLink(sourceMarkdown, row, taskPath, completionId);
   const hasOnlyTaskLinkChanges = captureTaskLinkChanges(app, sourcePath, sourceMarkdown, new Set([file]), isPreviousLinkCandidate);
   const referenceMatchesFile = (link: string) => matchesTaskFile(app, sourcePath, link, file);
   const isAtPath = (path: string) => file.path === path && vault.getFileByPath(path) === file;
-  let nextMarkdown = editList(prepared.markdown, prepared.task);
+  let nextMarkdown = editList?.(prepared.markdown, prepared.task) ?? prepared.markdown;
   let versionBeforeMove = { mtime, size };
 
   try {
+    const isMovingSession = isRecurring && !isListUpdateOnly;
+    if (verifyBeforeChange || isMovingSession) {
+      if (isMovingSession) await assertSessionDestination(vault, taskPath, currentPath);
+      if (verifyBeforeChange) await verifyBeforeChange();
+      assertCurrent();
+      if (!isAtPath(currentPath) || file.stat.mtime !== mtime || file.stat.size !== size)
+        throw new TaskEditError(taskChanged);
+    }
     if (prepareFile) {
       const assertPreparedFile = await prepareFile();
       versionBeforeMove = { mtime: file.stat.mtime, size: file.stat.size };
       if (!isListUpdateOnly && await vault.adapter.exists(taskPath, false)) throw new TaskEditError(occupiedPath);
       if (await vault.read(source) !== sourceMarkdown) throw new TaskEditError(conflict);
+      if (verifyBeforeChange) await verifyBeforeChange();
       assertCurrent(true);
       assertPreparedFile();
       const { file: preparedLink } = resolveLink(app, sourcePath, link);
       if (preparedLink !== file) throw new TaskEditError(taskChanged);
       if (!isListUpdateOnly && vault.getAbstractFileByPath(taskPath)) throw new TaskEditError(occupiedPath);
     }
-    if (!isListUpdateOnly) await fileManager.renameFile(file, taskPath);
+    if (!isListUpdateOnly) await rename(file, taskPath);
     if (!isAtPath(taskPath)) throw new TaskEditError(failedMessage);
     const { stat: { mtime: movedMtime, size: movedSize } } = file;
     if (await readTaskId(vault, file) !== id) throw new TaskEditError(taskChanged);
+    if (verifyBeforeChange) await verifyBeforeChange();
+
+    if (!editList && completionId === undefined) {
+      const current = await vault.read(source);
+      assertCurrent(true);
+      const isLinkUpdated = hasOnlyTaskLinkChanges(current) && !isTaskLinkAliased(current, row.line);
+      if (isLinkUpdated && isAtPath(taskPath)) {
+        const updated = rowAfterFileMove(app, sourcePath, current, row, file, current !== sourceMarkdown);
+        if (resolveLink(app, sourcePath, updated.link).file === file) return taskPath;
+      }
+    }
 
     const saved = await vault.process(source, (current) => {
       assertCurrent(!isListUpdateOnly || Boolean(prepareFile));
@@ -145,15 +167,18 @@ export async function moveTaskFileAndUpdateList(
       if (isListChanged && !hasOnlyTaskLinkChanges(current)) throw new TaskEditError(conflict);
       const currentRow = rowAfterFileMove(app, sourcePath, current, row, file, isListChanged);
       if (isListChanged) {
-        const { markdown, task } = rewriteTaskLink(current, currentRow, taskPath);
-        nextMarkdown = editList(markdown, task);
+        const { markdown, task } = rewriteTaskLink(current, currentRow, taskPath, completionId);
+        nextMarkdown = editList?.(markdown, task) ?? markdown;
       }
       return nextMarkdown;
     });
     if (saved !== nextMarkdown) throw new TaskEditError(conflict);
     return taskPath;
   } catch (error) {
-    if (isListUpdateOnly && restoreOnFailure) throw error;
+    if (isListUpdateOnly && restoreOnFailure) {
+      if (isAtPath(taskPath) && await vault.read(source).catch(() => undefined) === nextMarkdown) return taskPath;
+      throw error;
+    }
     if (!isAtPath(taskPath)) {
       const { path } = file;
       if (restoreOnFailure && path !== notePath && isAtPath(path)) throw partialError(path);
@@ -175,7 +200,7 @@ export async function moveTaskFileAndUpdateList(
       };
       const isStillInSameList = isTaskStillInOriginalGroup(snapshot, row, current, matchesOriginalRow);
       if (isAtPath(taskPath) && isFileUnchanged && isOriginalPathFree && isStillInSameList) {
-        await fileManager.renameFile(file, notePath);
+        await rename(file, notePath);
         const restoredMarkdown = await vault.read(source);
         assertCurrentSource(app, source, sourcePath);
         isRestored = isAtPath(notePath) && isTaskStillInOriginalGroup(snapshot, row, restoredMarkdown, referenceMatchesFile);

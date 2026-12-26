@@ -1,30 +1,37 @@
+import { VAULT_PATH_SEPARATOR } from "../../../../shared/lib/note-path";
+import { COMPLETED_FOLDER } from "../task-completion";
+import { TASK_ID_COMMENT_PATTERN } from "../task-completion/constants";
+
+export const LEGACY_COMPLETED_FOLDER = `_archive${VAULT_PATH_SEPARATOR}${COMPLETED_FOLDER}`;
+export const CURRENT_TASK_ID_MARKERS = new RegExp(TASK_ID_COMMENT_PATTERN.source, `${TASK_ID_COMMENT_PATTERN.flags}g`);
 export const TASK_HISTORY_FILE = "История задач.md";
+export const HISTORY_TRANSFER_STATUS = { pending: "pending", conflict: "conflict" } as const;
 export const HISTORY_COPY = {
   action: "Перенести в историю",
+  finishTransfer: "Завершить перенос",
   bulkAction: "Перенести выполненные в историю",
-  bulkTitle: "Перенести выполненные в историю?",
-  singleTitle: "Перенести задачу в историю?",
-  bulkDetail: "Выполненные задачи из обоих списков будут перенесены в историю.",
-  singleDetail: (title: string) => `«${title}» будет перенесена в историю.`,
-  submit: "Перенести",
-  progress: "Перенос…",
   success: (count: number) => `Перенесено в историю: ${count}.`,
-  remaining: "Остались в текущих задачах",
   missingOwner: "Не удалось подтвердить проект задачи.",
   missingTask: "Не удалось подтвердить выполненную строку и её файл.",
   historyChanged: "История изменилась или недоступна. Повторите перенос.",
+  transferPending: "Сначала завершите перенос этой задачи в историю.",
+  transferConflict: "Запись этой задачи в истории неоднозначна. Проверьте ссылку, проект и дату.",
   ambiguousDate: "Не удалось однозначно сохранить дату выполнения в существующей записи. Проверьте ссылку и раздел даты в истории.",
   confirmLegacyLink: (from: string, to: string) =>
     `Архивная заметка без ID изменилась, и прежнюю привязку нельзя подтвердить. Проверьте файл «${to}». Замените прежнюю ссылку «${from}» в «${TASK_HISTORY_FILE}» на «${to}», затем повторите перенос.`,
   historySaved: (reason: string) => `Запись истории была подтверждена. Строка осталась в текущих задачах. ${reason}`,
   archiveSaved: (path: string, reason: string) => `Файл уже в архиве «${path}». ${reason}`,
   invalidReference: "Не удалось подтвердить ссылку в истории.",
+  unconfirmedTaskId: "Не удалось подтвердить ID архивной задачи в истории. Проверьте ссылку и раздел проекта, затем повторите перенос.",
   rowRestored: "Запись в истории изменилась во время переноса. Строка сохранена в текущих задачах. Проверьте историю и повторите перенос.",
   restoreFailed: (path: string) => `Запись в истории изменилась, а строку текущих задач не удалось восстановить. Файл задачи «${path}» сохранён.`,
   failed: "Не удалось завершить перенос в историю. Проверьте текущий список.",
   statisticsUnavailable: "История задач недоступна. Статистика по двум источникам не рассчитана.",
   readLog: "Project Flow Agent: чтение истории задач",
   transferLog: "Project Flow Agent: перенос задачи в историю",
+  clean: "Очистить выполненные",
+  cleanSuccess: (count: number) => `Файлов перемещено в системную корзину: ${count}.`,
+  cleanFailed: "Не удалось очистить выполненные задачи.",
 } as const;
 export const HISTORY_ICON = "archive";
 export const HISTORY_NO_DATE = "Без даты выполнения";

@@ -3,7 +3,7 @@ import { SPACE } from "../../../../shared/lib";
 
 export const COPY = {
   checkbox: "Выполнено",
-  moveToToday: "Добавить в «Сегодня»",
+  moveToToday: "Взять в работу",
   returnToProject: "Вернуть в список проекта",
   actions: "Действия",
   reorder: "Изменить порядок",
@@ -13,4 +13,4 @@ export const COPY = {
 const { arrowUp, arrowDown } = KEYBOARD_KEY;
 export const REORDER_KEY_SHORTCUTS = [arrowUp, arrowDown].join(SPACE);
 
-export const ICONS = { check: "check", grip: "grip-vertical", up: "arrow-up" } as const;
+export const ICONS = { grip: "grip-vertical", up: "arrow-up", repeat: "repeat" } as const;

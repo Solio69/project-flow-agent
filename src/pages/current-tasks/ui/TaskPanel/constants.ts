@@ -1,7 +1,8 @@
 import { SPACE } from "../../../../shared/lib";
+import { TODAY_HEADING } from "../../model/parse-current-tasks.constants";
 
 export const COPY = {
-  emptyToday: "На сегодня пока нет задач",
+  emptyToday: `${TODAY_HEADING} пока нет задач`,
   emptyProject: "На этот период задач нет",
   allTasksCompleted: "Все задачи выполнены",
   collapse: "Свернуть список проекта",
@@ -26,10 +27,4 @@ export const TASK_REORDER = {
   mouse: "mouse",
   touch: "touch",
   primaryButton: 0,
-  activationDistance: 4,
-  overlap: 0.3,
 } as const;
-
-export const CSS_PIXEL = "px";
-export const CSS_TRANSLATE_Y_START = "translateY(";
-export const CSS_FUNCTION_END = ")";

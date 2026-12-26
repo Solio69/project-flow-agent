@@ -27,6 +27,7 @@ import type { MoveTask } from "../../model/task-move";
 import type { CopyTaskPath } from "../../model/task-note-path";
 import type { ChangePeriod } from "../../model/task-period";
 import type { ReorderTask } from "../../model/task-reorder";
+import type { ReorderProject } from "../../model/project-reorder";
 import type { TransferReceipt } from "../../model/task-transfer";
 import { collectTaskPanels, type SetCompletedVisible, type SetProjectsCollapsed } from "../../model/view-preferences";
 import type { RequestTransferTask } from "../dialogs/TaskTransferDialog";
@@ -36,8 +37,11 @@ import {
   COPY,
   DIAGNOSTIC_LABEL_SUFFIX,
   EMPTY_TODAY,
+  MIN_PROJECTS_FOR_REORDER,
   TASK_MOVE_CONTROL_SELECTOR,
 } from "./constants";
+import { ProjectOrderHandle } from "./ProjectOrderHandle";
+import { useProjectReorder } from "./use-project-reorder";
 
 const { diagnosticsTitle, lineLabel } = COPY;
 
@@ -87,6 +91,7 @@ export function TasksList({
   onSetCompleted,
   onMoveTask,
   onReorderTask,
+  onReorderProject,
   onRequestCreateTask,
   onRequestRenameTask,
   onRequestTransferTask,
@@ -114,6 +119,7 @@ export function TasksList({
   onSetCompleted?: SetCompleted;
   onMoveTask?: MoveTask;
   onReorderTask?: ReorderTask;
+  onReorderProject?: ReorderProject;
   onRequestCreateTask?: RequestCreateTask;
   onRequestRenameTask?: RequestRenameTask;
   onRequestTransferTask?: RequestTransferTask;
@@ -140,9 +146,15 @@ export function TasksList({
   const { todayPanels, projectPanels } = collectTaskPanels(groups);
   if (!todayPanels.length)
     todayPanels.push({ group: EMPTY_TODAY, isToday: true, key: EMPTY_TODAY.title });
-  const panels = [...todayPanels, ...projectPanels];
   const projectKeys = projectPanels.map(({ key }) => key);
   const isAnyProjectExpanded = projectKeys.some((key) => !collapsedProjects.has(key));
+  const projectByLine = new Map(projectPanels.map((panel) => [panel.group.line, panel]));
+  const isProjectOrderAvailable = !isAnyProjectExpanded && projectPanels.length >= MIN_PROJECTS_FOR_REORDER;
+  const projectOrder = useProjectReorder(document, [...projectByLine.keys()], isProjectOrderAvailable, onReorderProject);
+  const { ordered, canReorder, isSaving, commit, onClickCapture, onPointerDown } = projectOrder;
+  const orderedProjects = ordered.flatMap((line) => projectByLine.get(line) ?? []);
+  const panels = [...todayPanels, ...orderedProjects];
+  const showProjectHandles = isProjectOrderAvailable && (canReorder || isSaving);
   const toggleProjects = projectKeys.length
     ? () => void onProjectsCollapsed(projectKeys, isAnyProjectExpanded)
     : undefined;
@@ -194,6 +206,16 @@ export function TasksList({
       const { kind } = group;
       const reactKey = `${kind}${LIST_KEY_SEPARATOR}${key}`;
       const isExpanded = isToday || !collapsedProjects.has(key);
+      const position = ordered.indexOf(group.line);
+      const projectGrip = !isToday && showProjectHandles ? (
+        <ProjectOrderHandle
+          title={group.title}
+          canMoveUp={position > 0}
+          canMoveDown={position < ordered.length - 1}
+          isBusy={isSaving}
+          onMove={(step, control) => void commit(position, position + step, control)}
+        />
+      ) : undefined;
       return (
         <TaskPanel
           key={reactKey}
@@ -216,6 +238,7 @@ export function TasksList({
           onCopyTaskPath={onCopyTaskPath}
           onRequestDisbandToday={onRequestDisbandToday}
           projectGroups={groups}
+          projectGrip={projectGrip}
         />
       );
     });
@@ -242,7 +265,7 @@ export function TasksList({
         historyButton={historyButton}
       />
       {isDiagnosticListVisible && renderDiagnostics()}
-      <div className="pfa-task-panels" ref={panelsRef}>
+      <div className="pfa-task-panels" ref={panelsRef} onClickCapture={onClickCapture} onPointerDown={onPointerDown}>
         {renderPanels()}
       </div>
     </>

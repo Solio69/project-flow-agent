@@ -10,6 +10,7 @@ import { verifyTaskNote } from "../task-note-id";
 import type { TasksSnapshot } from "../../model/linked-tasks";
 import { isTaskFilenameOccupied, resolveCreationTarget } from "./creation-target";
 import { createTaskReferenceMatcher, saveTaskReference } from "./task-reference";
+import { createTaskSessions } from "./create-task-sessions";
 
 const { failed: creationFailed, occupiedPath, projectMissing, retryChanged } = TASK_CREATE_COPY;
 const { occupied } = DUPLICATE_TASK_COPY;
@@ -27,6 +28,8 @@ async function verifyCopySource(app: App, sourcePath: string, { notePath, link, 
 }
 
 export async function createCurrentTask(app: App, snapshot: TasksSnapshot, request: CreateTaskRequest) {
+  if (request.sessionCount !== undefined) return createTaskSessions(app, snapshot, request, request.sessionCount);
+  if (request.pending?.sessions) throw new TaskEditError(retryChanged);
   const { vault } = app;
   const { sourcePath, sourceMarkdown, groups } = snapshot;
   const { title, pending, afterTask, projectPath } = request;

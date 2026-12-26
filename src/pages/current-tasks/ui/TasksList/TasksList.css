@@ -1,7 +1,75 @@
 .pfa-current-tasks .pfa-task-panels {
+  position: relative;
   display: grid;
   min-inline-size: 0;
   gap: 12px;
+}
+
+.pfa-current-tasks .pfa-project-order {
+  position: relative;
+  flex: none;
+}
+
+.pfa-current-tasks button.pfa-project-grip {
+  display: grid;
+  place-items: center;
+  inline-size: 24px;
+  block-size: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--pfa-caption);
+  cursor: grab;
+  touch-action: none;
+}
+
+.pfa-current-tasks button.pfa-project-grip:hover { background: var(--pfa-control-hover); }
+
+.pfa-current-tasks .pfa-project-order-actions {
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline-start: 0;
+  z-index: 4;
+  display: grid;
+  min-inline-size: 94px;
+  padding: 4px;
+  border: 1px solid var(--pfa-border);
+  border-radius: 8px;
+  background: var(--pfa-task-surface);
+  box-shadow: 0 5px 16px var(--pfa-menu-shadow);
+}
+
+.pfa-current-tasks .pfa-project-order-actions button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: flex-start;
+  padding: 4px 8px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--pfa-control-ink);
+}
+
+.pfa-current-tasks .pfa-project-order-actions button:not(:disabled):hover { background: var(--pfa-control-hover); }
+.pfa-current-tasks .pfa-project-order-actions button:disabled { opacity: 0.45; }
+.pfa-current-tasks .pfa-project-drag-active { cursor: grabbing; user-select: none; }
+.pfa-current-tasks .pfa-project-drag-gap { opacity: 0; pointer-events: none; }
+
+.pfa-current-tasks .pfa-project-drag-preview {
+  position: absolute;
+  box-sizing: border-box;
+  z-index: 5;
+  pointer-events: none;
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--pfa-ui-accent) 24%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pfa-current-tasks .pfa-project-drag-active > [data-project-order-line] {
+    transition: transform 150ms cubic-bezier(.2, .7, .25, 1);
+  }
 }
 
 .pfa-current-tasks .pfa-diagnostics {

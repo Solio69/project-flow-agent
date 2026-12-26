@@ -8,11 +8,13 @@ import type { LinkedTask, LinkedTaskGroup } from "../../model/linked-tasks";
 import { isEditableTask, type EditableTask } from "../../model/task-edit";
 import { canRestoreTaskFocus, focusTaskControl } from "../task-focus";
 import type { ReorderTask } from "../../model/task-reorder";
-import { CSS_FUNCTION_END, CSS_PIXEL, CSS_TRANSLATE_Y_START, TASK_REORDER } from "./constants";
+import { TASK_REORDER } from "./constants";
+import { insertionSlot, translateVertically } from "../vertical-reorder";
+import { CSS_PIXEL, REORDER_ACTIVATION_DISTANCE } from "../vertical-reorder.constants";
 
 const {
   row: rowSelector, handle, otherControl, listDragging, gap, ghost: ghostClass,
-  mouse, touch, primaryButton, activationDistance, overlap,
+  mouse, touch, primaryButton,
 } = TASK_REORDER;
 const { arrowUp, arrowDown, escape } = KEYBOARD_KEY;
 const { pointerMove, pointerUp, pointerCancel, lostPointerCapture, keyDown, scroll, blur } = DOM_EVENT;
@@ -20,27 +22,6 @@ const { pointerMove, pointerUp, pointerCancel, lostPointerCapture, keyDown, scro
 function findRowIndex(tasks: readonly LinkedTask[], row: HTMLElement | null) {
   const line = Number(row?.dataset.taskLine);
   return tasks.findIndex(({ line: taskLine }) => taskLine === line);
-}
-
-function translateVertically(offset: number) {
-  return offset ? `${CSS_TRANSLATE_Y_START}${offset}${CSS_PIXEL}${CSS_FUNCTION_END}` : EMPTY_STRING;
-}
-
-function insertionSlot(bounds: readonly DOMRect[], from: number, offset: number) {
-  const source = bounds[from];
-  const step = offset > 0 ? 1 : -1;
-  let slot = from;
-  //TODO: Порог сдвига считается по исходным позициям, чтобы анимация не меняла его.
-  for (let index = from + step; index >= 0 && index < bounds.length; index += step) {
-    const next = bounds[index];
-    const threshold = next.height * overlap;
-    const crossed = step > 0
-      ? source.bottom + offset > next.top + threshold
-      : source.top + offset < next.bottom - threshold;
-    if (!crossed) break;
-    slot = index;
-  }
-  return slot;
 }
 
 export function useTaskReorder(
@@ -191,7 +172,7 @@ export function useTaskReorder(
       }
       pointerY = pointer.clientY;
       if (!ghost) {
-        if (Math.abs(pointerY - startY) < activationDistance || !row.isConnected) return;
+        if (Math.abs(pointerY - startY) < REORDER_ACTIVATION_DISTANCE || !row.isConnected) return;
         ghost = liftRow(row, overlay);
       }
       pointer.preventDefault();

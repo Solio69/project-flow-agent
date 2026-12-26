@@ -1,7 +1,8 @@
 import type { App } from "obsidian";
 import type { TasksSnapshot } from "../model/linked-tasks";
 import { TASK_CREATE_COPY, type CreatedTaskReceipt } from "../model/task-create";
-import type { DuplicateTaskRequest } from "../model/task-duplicate";
+import { DUPLICATE_TASK_COPY, isDuplicateTitleTaken, type DuplicateTaskRequest } from "../model/task-duplicate";
+import { editableTaskTitle } from "../model/task-rename";
 import { isEditableTask, TASK_EDIT_COPY, TaskEditError } from "../model/task-edit";
 import { describeTaskProjects } from "../model/task-projects";
 import { createCurrentTask } from "./create-task";
@@ -23,5 +24,8 @@ export async function duplicateCurrentTask(
   const owner = describeTaskProjects(groups, notePath)?.owner;
   if (!owner) throw new TaskEditError(projectMissing);
   const { path } = owner;
-  return createCurrentTask(app, snapshot, { title, projectPath: path, afterTask: source, pending });
+  const copyTitle = editableTaskTitle(source, title);
+  if (copyTitle !== title && isDuplicateTitleTaken(groups, path, title, pending))
+    throw new TaskEditError(DUPLICATE_TASK_COPY.occupied);
+  return createCurrentTask(app, snapshot, { title: copyTitle, projectPath: path, afterTask: source, pending });
 }

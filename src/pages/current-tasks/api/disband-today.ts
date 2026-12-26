@@ -1,6 +1,7 @@
 import type { App, TFile } from "obsidian";
 import { resolveLink } from "../../../shared/api/obsidian";
 import { SPACE } from "../../../shared/lib";
+import { filenameAt } from "../../../shared/lib/note-path";
 import type { TasksSnapshot } from "../model/linked-tasks";
 import { TASK_CREATE_COPY } from "../model/task-create";
 import { isEditableTask, readEditableList, TASK_EDIT_COPY, TaskEditError, type EditableTask } from "../model/task-edit";
@@ -9,7 +10,7 @@ import { DISBAND_TODAY_COPY, returnTodayRows, TASK_MOVE_COPY } from "../model/ta
 import { projectFolder } from "../model/project-folder";
 import { resolveProjectInbox } from "./resolve-project-folder";
 import { assertCurrentSource, requireSource } from "./source-note";
-import { taskFilePathIn } from "./task-file-move";
+import { activeTaskPath, assertSessionDestination } from "./active-task-path";
 import { captureTaskLinkChanges, isLinkToTaskPath } from "./task-file-move-links";
 import { verifyTaskNote } from "./task-note-id";
 
@@ -47,6 +48,7 @@ export async function disbandToday(app: App, snapshot: TasksSnapshot) {
   const inboxes = new Map<string, ReturnType<typeof resolveProjectInbox>>();
   const projectFiles = new Map<string, { link: string; file: TFile }>();
   const planned: PlannedReturn[] = [];
+  const reservedByProject = new Map<string, Set<string>>();
 
   for (const task of tasks) {
     if (!isEditableTask(task)) throw new TaskEditError(taskChanged);
@@ -68,7 +70,11 @@ export async function disbandToday(app: App, snapshot: TasksSnapshot) {
     if (!completed) {
       const inbox = inboxes.get(projectPath) ?? resolveProjectInbox(app, snapshot, projectPath);
       inboxes.set(projectPath, inbox);
-      destination = taskFilePathIn(inbox.inboxPath, notePath);
+      const { inboxPath } = inbox;
+      const reservedFilenames = reservedByProject.get(projectPath) ?? new Set<string>();
+      destination = await activeTaskPath(vault, inboxPath, task, { reservedFilenames });
+      reservedFilenames.add(filenameAt(destination));
+      reservedByProject.set(projectPath, reservedFilenames);
     }
     planned.push({ task, projectLine: project.line, file, destination, assertUnchanged });
   }
@@ -114,6 +120,7 @@ export async function disbandToday(app: App, snapshot: TasksSnapshot) {
       const { destination, file, task: { notePath } } = entry;
       await assertFreePath(app, destination);
       const assertFile = await verifyFile(entry, notePath);
+      if (entry.task.isRecurring) await assertSessionDestination(vault, destination, notePath);
       assertCurrent();
       assertFile();
       if (vault.getAbstractFileByPath(destination)) throw new TaskEditError(occupiedPath);

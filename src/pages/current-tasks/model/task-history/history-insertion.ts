@@ -1,5 +1,5 @@
 import { EMPTY_STRING } from "../../../../shared/lib";
-import { assertTaskLinkPath } from "../task-edit";
+import { formatTaskLink } from "../task-edit";
 import { HISTORY_LINE_BREAK, HISTORY_NEW_TASK_PREFIX, HISTORY_NO_DATE, MONTH_LENGTH } from "./constants";
 import { parseHistoryDocument, type HistoryDocument, type HistoryRow } from "./parse-document";
 
@@ -9,19 +9,17 @@ type InsertionCache = { document?: HistoryDocument; anchors: Map<string, number>
 export type HistoryInsertion = { markdown: string; section: string; offset: number; length: number; anchor?: number; document?: HistoryDocument };
 
 function taskSection(projectPath: string, row: string, date?: string): Section {
-  assertTaskLinkPath(projectPath);
   const month = date?.slice(0, MONTH_LENGTH) ?? HISTORY_NO_DATE;
   return {
     month: `## ${month}`,
     day: date ? `### ${date}` : undefined,
-    project: `${date ? "####" : "###"} [[${projectPath}]]`,
+    project: `${date ? "####" : "###"} ${formatTaskLink(projectPath)}`,
     row,
   };
 }
 
-function newTaskRow(taskPath: string) {
-  assertTaskLinkPath(taskPath);
-  return `${HISTORY_NEW_TASK_PREFIX}[[${taskPath}]]`;
+function newTaskRow(taskPath: string, id?: string) {
+  return `${HISTORY_NEW_TASK_PREFIX}${formatTaskLink(taskPath, id)}`;
 }
 
 function locateAppend(markdown: string, { month, day, project }: Section, eol: string, { headings }: HistoryDocument): Append {
@@ -52,17 +50,17 @@ function insert(markdown: string, { offset }: Append, addition: string) {
   return `${markdown.slice(0, offset)}${addition}${markdown.slice(offset)}`;
 }
 
-export function appendHistoryTask(markdown: string, projectPath: string, taskPath: string, date?: string) {
-  const section = taskSection(projectPath, newTaskRow(taskPath), date);
+export function appendHistoryTask(markdown: string, projectPath: string, taskPath: string, date?: string, id?: string) {
+  const section = taskSection(projectPath, newTaskRow(taskPath, id), date);
   const eol = HISTORY_LINE_BREAK.exec(markdown)?.[0] ?? "\n";
   const append = locateAppend(markdown, section, eol, parseHistoryDocument(markdown));
   return insert(markdown, append, `${append.prefix}${section.row}${eol}`);
 }
 
 export function prepareHistoryTask(
-  markdown: string, projectPath: string, taskPath: string, date: string | undefined, cache: InsertionCache,
+  markdown: string, projectPath: string, taskPath: string, date: string | undefined, cache: InsertionCache, id?: string,
 ): HistoryInsertion | undefined {
-  const section = taskSection(projectPath, newTaskRow(taskPath), date);
+  const section = taskSection(projectPath, newTaskRow(taskPath, id), date);
   const eol = HISTORY_LINE_BREAK.exec(markdown)?.[0] ?? "\n";
   const key = `${section.month}\n${section.day ?? EMPTY_STRING}\n${section.project}`;
   const anchor = cache.anchors.get(key);
@@ -75,8 +73,9 @@ export function prepareHistoryTask(
   const isFullParse = anchor === undefined;
   const parsed = parseHistoryDocument(isFullParse ? next : fragment);
   const referenceOffset = append.prefix.length + HISTORY_NEW_TASK_PREFIX.length + (isFullParse ? append.offset : 0);
-  const hasVisibleLink = parsed.rows.some(({ reference, recordedCompletionDate }) =>
-    reference?.offset === referenceOffset && reference.link === taskPath && (!isFullParse || recordedCompletionDate === date));
+  const hasVisibleLink = parsed.rows.some(({ reference, recordedCompletionDate, projectReference, taskId }) =>
+    reference?.offset === referenceOffset && reference.link === taskPath && taskId === id &&
+    (!isFullParse || (recordedCompletionDate === date && projectReference?.link === projectPath)));
   if (!hasVisibleLink) return;
   const length = fragment.length;
   const parsedAnchor = parsed.singleLineRootItems.get(referenceOffset);
@@ -88,8 +87,24 @@ export function prepareHistoryTask(
   };
 }
 
+export function addHistoryRowId(
+  markdown: string, { reference, rootLine, taskId, recordedCompletionDate, projectReference }: HistoryRow,
+  taskPath: string, id: string, { rows }: HistoryDocument,
+) {
+  if (!reference || !rootLine || taskId !== undefined) return;
+  const { offset, raw } = reference;
+  const link = formatTaskLink(taskPath, id);
+  const updated = `${markdown.slice(0, offset)}${link}${markdown.slice(offset + raw.length)}`;
+  const document = parseHistoryDocument(updated);
+  if (document.rows.length !== rows.length) return;
+  const row = document.rows.find((candidate) =>
+    candidate.reference?.offset === offset && candidate.reference.link === taskPath && candidate.taskId === id &&
+    candidate.recordedCompletionDate === recordedCompletionDate && candidate.projectReference?.link === projectReference?.link);
+  if (row) return { markdown: updated, document, row };
+}
+
 export function prepareHistoryRowDate(
-  markdown: string, projectPath: string, date: string, { reference, rootLine }: HistoryRow,
+  markdown: string, projectPath: string, date: string, { reference, rootLine, taskId }: HistoryRow,
   { rows, obsidianComments }: HistoryDocument,
 ) {
   if (!reference || !rootLine) return;
@@ -109,7 +124,8 @@ export function prepareHistoryRowDate(
   const updated = insert(remaining, append, `${append.prefix}${row}${eol}`);
   const document = parseHistoryDocument(updated);
   const referenceOffset = append.offset + append.prefix.length + reference.offset - start;
-  const isRecorded = document.rows.length === rows.length && document.rows.some(({ reference: saved, recordedCompletionDate }) =>
-    saved?.offset === referenceOffset && saved.raw === reference.raw && recordedCompletionDate === date);
+  const isRecorded = document.rows.length === rows.length && document.rows.some((row) =>
+    row.reference?.offset === referenceOffset && row.reference.raw === reference.raw &&
+    row.recordedCompletionDate === date && row.taskId === taskId);
   if (isRecorded) return { markdown: updated, document };
 }

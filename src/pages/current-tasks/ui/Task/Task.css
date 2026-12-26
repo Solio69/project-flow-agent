@@ -5,6 +5,18 @@
   list-style: none;
 }
 
+.pfa-current-tasks .pfa-session-tag {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  color: var(--pfa-caption);
+}
+
+.pfa-current-tasks .pfa-session-tag :is(.pfa-icon, svg) {
+  inline-size: 15px;
+  block-size: 15px;
+}
+
 .pfa-current-tasks .pfa-task {
   display: grid;
   grid-template-columns: 18px 18px minmax(0, 1fr) auto;
@@ -107,6 +119,14 @@
 .pfa-current-tasks .pfa-task-label {
   min-inline-size: 0;
   overflow-wrap: anywhere;
+}
+
+.pfa-current-tasks button.pfa-finish-transfer {
+  display: block;
+  max-inline-size: 100%;
+  margin-block-start: 4px;
+  white-space: normal;
+  font-size: 12px;
 }
 
 .pfa-current-tasks .pfa-done-date {

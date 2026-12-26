@@ -1,14 +1,15 @@
 import type { ChangeEvent, KeyboardEventHandler, MouseEventHandler } from "react";
-import { BUTTON_TYPE, CHECKBOX_TYPE, OMIT_FROM_TAB_ORDER, TRUE_STRING } from "../../../../shared/lib/dom";
+import { BUTTON_TYPE, CHECKBOX_TYPE, IMAGE_ROLE, OMIT_FROM_TAB_ORDER, TRUE_STRING } from "../../../../shared/lib/dom";
+import { RECURRING_TASK_LABEL } from "../task-session.constants";
 import { LABEL_COLON, LABEL_SEPARATOR, SPACE } from "../../../../shared/lib";
-import { ActionButton, Icon } from "../../../../shared/ui";
+import { ActionButton, CHECK_ICON, Icon } from "../../../../shared/ui";
 import { CopyNotePathButton } from "../CopyNotePathButton";
 import { NoteLink, type OpenNote } from "../NoteLink";
 import { dayMonthText } from "../calendar-format";
 import { ProjectIcon } from "../ProjectIcon";
 import { TaskActionsMenu } from "../TaskActionsMenu";
 import type { LinkedTask } from "../../model/linked-tasks";
-import type { RequestTaskHistory } from "../../model/task-history";
+import { HISTORY_COPY, type RequestTaskHistory } from "../../model/task-history";
 import type { SetCompleted } from "../../model/task-completion";
 import { isEditableTask, type EditableTask } from "../../model/task-edit";
 import { RETURN_TO_PROJECT_ICON } from "../../model/task-move";
@@ -16,8 +17,9 @@ import { NOTE_PATH_COPY, type CopyTaskPath } from "../../model/task-note-path";
 import { COPY, ICONS, REORDER_KEY_SHORTCUTS } from "./constants";
 
 const { checkbox, moveToToday, returnToProject, actions, reorder, reorderHint } = COPY;
-const { check, grip, up } = ICONS;
+const { grip, up, repeat } = ICONS;
 const { action } = NOTE_PATH_COPY;
+const { finishTransfer, action: transferToHistory } = HISTORY_COPY;
 
 export type TaskFromButton = (task: EditableTask, control: HTMLButtonElement) => void;
 
@@ -40,9 +42,12 @@ export function Task({
   onReorderByKey?: KeyboardEventHandler<HTMLButtonElement>;
   onTaskMarked: (control: HTMLInputElement) => void;
 }) {
-  const { completed: isCompleted, completedAt, project, projectEmoji, title, notePath, line } = task;
+  const {
+    completed: isCompleted, completedAt, project, projectEmoji, title, notePath, line, isHistoryTransferPending, isRecurring,
+  } = task;
   const editableTask = isEditableTask(task) ? task : undefined;
-  const isCompletionEnabled = Boolean(editableTask && onSetCompleted);
+  const mutableTask = isHistoryTransferPending ? undefined : editableTask;
+  const isCompletionEnabled = Boolean(mutableTask && onSetCompleted);
   const isGripRendered = isGripVisible && Boolean(editableTask);
   const isReorderEnabled = isGripRendered && Boolean(onReorderByKey);
   const reorderTabIndex = isReorderEnabled ? undefined : OMIT_FROM_TAB_ORDER;
@@ -57,7 +62,7 @@ export function Task({
     ? ({ currentTarget }) => onMoveTask(editableTask, currentTarget)
     : undefined;
   const rename = bindAction(onRenameTask);
-  const duplicate = bindAction(onDuplicateTask);
+  const duplicate = bindAction(onDuplicateTask, editableTask);
   const transfer = bindAction(onTransferTask);
   const archive = bindAction(onArchiveTask);
   const moveToHistory = isCompleted && onRequestHistory
@@ -65,16 +70,31 @@ export function Task({
     : undefined;
   const copyLabel = `${action}${LABEL_SEPARATOR}${title}`;
   const completionDate = isCompleted && completedAt ? dayMonthText(completedAt) : undefined;
+  const historyLabel = isHistoryTransferPending ? finishTransfer : transferToHistory;
 
-  function bindAction(action?: TaskFromButton) {
-    if (editableTask && action) return (control: HTMLButtonElement) => action(editableTask, control);
+  function bindAction(action?: TaskFromButton, target = mutableTask) {
+    if (target && action) return (control: HTMLButtonElement) => action(target, control);
+  }
+
+  function renderFinishTransfer() {
+    if (!isHistoryTransferPending) return null;
+    return (
+      <button
+        type={BUTTON_TYPE}
+        className="pfa-control pfa-finish-transfer"
+        disabled={!moveToHistory}
+        onClick={({ currentTarget }) => moveToHistory?.(currentTarget)}
+      >
+        {finishTransfer}
+      </button>
+    );
   }
 
   function changeCompletion({ currentTarget }: ChangeEvent<HTMLInputElement>) {
-    if (!editableTask || !onSetCompleted) return;
+    if (!mutableTask || !onSetCompleted) return;
     const { checked: isChecked } = currentTarget;
     if (isChecked) onTaskMarked(currentTarget);
-    void onSetCompleted(editableTask, isChecked);
+    void onSetCompleted(mutableTask, isChecked);
   }
 
   function renderProjectPrefix() {
@@ -116,7 +136,7 @@ export function Task({
           disabled={!isCompletionEnabled}
           onChange={changeCompletion}
         />
-        {isCompleted && <Icon name={check} />}
+        {isCompleted && <Icon name={CHECK_ICON} />}
       </label>
       <span className="pfa-task-label">
         {renderProjectPrefix()}
@@ -124,18 +144,24 @@ export function Task({
           <NoteLink note={task} onOpenNote={onOpenNote} draggable={isTitleDraggable} />
         </span>
         <CopyNotePathButton label={copyLabel} note={task} onCopyPath={onCopyTaskPath} />
+        {isRecurring && (
+          <span className="pfa-session-tag" role={IMAGE_ROLE} aria-label={RECURRING_TASK_LABEL} title={RECURRING_TASK_LABEL}>
+            <Icon name={repeat} />
+          </span>
+        )}
         {completionDate && (
           <>
             <span className="pfa-done-date-prefix">{checkbox}{SPACE}</span>
             <time className="pfa-done-date" dateTime={completedAt}>{completionDate}</time>
           </>
         )}
+        {renderFinishTransfer()}
       </span>
       <div className="pfa-task-actions">
         {!isCompleted && <ActionButton label={moveLabel} icon={moveIcon} data-task-path={notePath} onClick={move} />}
         <TaskActionsMenu
           label={actionsLabel} onRename={rename} onDuplicate={duplicate} onTransfer={transfer} onArchive={archive}
-          showHistory={isCompleted} onHistory={moveToHistory}
+          historyLabel={isCompleted ? historyLabel : undefined} onHistory={moveToHistory}
         />
       </div>
     </li>

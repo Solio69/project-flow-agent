@@ -9,8 +9,11 @@ import { parseHistoryDocument, TASK_HISTORY_FILE } from "../model/task-history";
 import { historyJournals, matchesHistoryJournal } from "../model/task-history/journal";
 import { HISTORY_UNKNOWN_PROJECT } from "../model/task-history/constants";
 import { isTodayGroup } from "../model/task-group";
-import { readCachedTaskProperties } from "./task-note-id";
+import { tryReadTaskProperties, readTaskProperties } from "./task-note-id";
 import { emojiForProject } from "./project-emojis";
+import { isCompletedTaskPath, isReusableCompletedPath } from "./completed-folder";
+import { hasCompatibleHistoryId, historyTaskId, legacyHistoryTaskId } from "./history-task-identity";
+import { isLinkToTaskPath } from "./task-file-move-links";
 
 export function taskHistoryPath(sourcePath: string) {
   const parent = vaultParentPath(sourcePath);
@@ -19,30 +22,29 @@ export function taskHistoryPath(sourcePath: string) {
 
 export function resolveHistoryFile(app: App, sourcePath: string, link: string | undefined) {
   if (!link) return undefined;
-  const { path } = parseLinktext(link);
-  const exact = MARKDOWN_EXTENSION_PATTERN.test(path) && path.includes(VAULT_PATH_SEPARATOR) && app.vault.getFileByPath(path);
-  const note = exact || resolveLink(app, sourcePath, link).file;
+  const { file: note } = resolveLink(app, sourcePath, link);
   return note && MARKDOWN_EXTENSION_PATTERN.test(note.path) && app.vault.getFileByPath(note.path) === note ? note : undefined;
 }
 
 export async function readHistoryGroups(
   app: App, sourcePath: string, groups: LinkedTaskGroup[], onRelatedPath: (path: string) => void,
-  onMissingLink?: (link: string) => void, projectEmojis?: Record<string, unknown>,
+  onMissingLink?: (link: string) => void, projectEmojis?: Record<string, unknown>, rawMarkdown?: string,
 ): Promise<LinkedHistoryGroup[]> {
   const historyPath = taskHistoryPath(sourcePath);
   onRelatedPath(historyPath);
   const history = app.vault.getFileByPath(historyPath);
   if (!history) return [];
-  const markdown = await app.vault.cachedRead(history);
+  const markdown = rawMarkdown ?? await app.vault.read(history);
   const document = parseHistoryDocument(markdown);
   const { rows: parsed } = document;
   const referenceCounts = new Map<string, number>();
   for (const { reference } of parsed) {
     if (reference) referenceCounts.set(reference.raw, (referenceCounts.get(reference.raw) ?? 0) + 1);
   }
-  const properties = new Map<TFile, ReturnType<typeof readCachedTaskProperties>>();
+  const properties = new Map<TFile, ReturnType<typeof tryReadTaskProperties>>();
   function read(file: TFile) {
-    const request = properties.get(file) ?? readCachedTaskProperties(app.vault, file);
+    const request = properties.get(file) ?? (rawMarkdown === undefined
+      ? tryReadTaskProperties(app.vault, file) : readTaskProperties(app.vault, file));
     properties.set(file, request);
     return request;
   }
@@ -63,10 +65,21 @@ export async function readHistoryGroups(
   const projectGroups = groups.filter((group) => !isTodayGroup(group));
   const rows = await Promise.all(parsed.map(async (row) => {
     const { reference, project, projectReference, line, title, historyMonth, historyDay, recordedCompletionDate } = row;
-    const linked = resolveHistoryFile(app, historyPath, reference?.link) ??
+    const candidate = resolveHistoryFile(app, historyPath, reference?.link) ??
       (reference ? pendingLinks.get(reference.raw) ?? undefined : undefined);
-    if (linked) onRelatedPath(linked.path);
-    else if (reference) onMissingLink?.(reference.link);
+    const recordedId = historyTaskId(row);
+    const expectedId = recordedId ?? (recordedId === undefined ? legacyHistoryTaskId(candidate?.path) : undefined);
+    if (candidate) onRelatedPath(candidate.path);
+    const taskProperties = candidate ? await read(candidate) : undefined;
+    const { link: referenceLink } = reference ?? {};
+    const isReusedHistoryPath = Boolean(referenceLink && isReusableCompletedPath(referenceLink) &&
+      recordedId !== null && taskProperties?.id && recordedId !== taskProperties.id);
+    const isExactPathRequired = row.taskId !== undefined || Boolean(referenceLink &&
+      ((recordedId && referenceLink.includes(VAULT_PATH_SEPARATOR)) || isCompletedTaskPath(referenceLink)));
+    const linked = candidate && reference &&
+      (!isExactPathRequired || isLinkToTaskPath(reference.link, candidate.path)) &&
+      hasCompatibleHistoryId(candidate.path, taskProperties?.id, recordedId) ? candidate : undefined;
+    if (!linked && reference) onMissingLink?.(reference.link);
     const projectFile = resolveHistoryFile(app, historyPath, projectReference?.link);
     if (projectFile) onRelatedPath(projectFile.path);
     else if (projectReference) onMissingLink?.(projectReference.link);
@@ -81,11 +94,11 @@ export async function readHistoryGroups(
     const notePath = currentProject?.notePath ?? projectFile?.path;
     const projectTitle = currentProject?.title ?? (projectFile && noteName(projectFile.path)) ?? project ?? folder;
     const { subpath } = reference ? parseLinktext(reference.link) : {};
-    const taskProperties = linked ? await read(linked) : undefined;
     const task: LinkedTask = {
-      line, title, completed: true,
+      line, title: linked ? noteName(linked.path) : title, completed: true,
       link: linked ? `${linked.path}${subpath ?? EMPTY_STRING}` : reference?.link, notePath: linked?.path, projectPath: notePath,
-      id: taskProperties?.id, completedAt: recordedCompletionDate ?? taskProperties?.completedAt,
+      id: expectedId ?? (linked ? taskProperties?.id : undefined),
+      completedAt: recordedCompletionDate ?? (linked ? taskProperties?.completedAt : undefined),
       isCompletionRecorded: recordedCompletionDate !== undefined,
     };
     const iconPath = notePath ?? folder;
@@ -94,6 +107,9 @@ export async function readHistoryGroups(
       kind: projectTitle ? TASK_GROUP_KIND.project : TASK_GROUP_KIND.today,
       line, title: projectTitle ?? HISTORY_UNKNOWN_PROJECT, notePath, link: currentProject?.link,
       projectEmoji, historyMonth, historyDay, historyProject: project, tasks: [task],
+      historyProjectPath: projectReference ? projectFile?.path ?? null : undefined,
+      historyReferenceLink: reference?.link,
+      isReusedHistoryPath,
     };
   }));
   return rows;

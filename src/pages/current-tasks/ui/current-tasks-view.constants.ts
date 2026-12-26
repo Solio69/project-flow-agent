@@ -1,4 +1,5 @@
 import { CURRENT_TASKS_FILENAME } from "../model/current-tasks.constants";
+import { TODAY_HEADING } from "../model/parse-current-tasks.constants";
 
 export const STATISTICS_SCREEN = "statistics";
 export const HISTORY_SCREEN = "history";
@@ -26,7 +27,7 @@ export const ERROR_COPY = {
   completionFailed: "Не удалось изменить отметку выполнения. Список обновится.",
   moveLog: "Project Flow Agent: перенос текущей задачи",
   moveFailed: "Не удалось перенести задачу. Список обновится.",
-  disbandLog: "Project Flow Agent: расформирование «Сегодня»",
+  disbandLog: `Project Flow Agent: расформирование «${TODAY_HEADING}»`,
   reorderLog: "Project Flow Agent: перестановка текущей задачи",
   reorderFailed: "Не удалось изменить порядок задач. Список обновится.",
 };
